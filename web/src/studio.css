@@ -1,0 +1,49 @@
+.studio-link{position:absolute;left:26px;top:98px;z-index:3;display:flex;background:#fffdf4;border:1px solid #50627b;font-weight:bold}
+.studio-link a,.studio a{padding:11px;text-decoration:none;color:#31506b}
+body.routing .studio-link{display:none}
+.studio{--ink:#213e49;--soft:#eff5f4;--teal:#176e68;color:var(--ink);background:#e5ecef;position:fixed;inset:0;font:14px 'Microsoft YaHei',sans-serif;display:grid;grid-template-columns:220px 1fr 268px;grid-template-rows:64px 1fr 52px}
+.studio *{letter-spacing:normal;box-sizing:border-box}
+.studio nav,.studio .tools,.studio section{position:relative;display:flex;gap:10px;padding:12px 16px;background:#fffffc;z-index:2;min-height:0}
+.studio nav,.studio .tools{align-items:center;grid-column:1/-1;overflow-x:auto;white-space:nowrap;border-bottom:1px solid #d2dedb}
+.studio nav b{color:var(--teal);font:750 21px Georgia}
+.studio nav .revision{margin-right:auto;border-left:1px solid #c6d8d4;padding-left:12px}
+.studio nav a,.studio button,.studio .upload{cursor:pointer;background:var(--soft);font:600 13px 'Microsoft YaHei';color:var(--ink);padding:9px 11px;border-radius:8px;white-space:nowrap}
+.studio button:hover,.studio button.active,.studio nav a:hover{background:#d7ebe5;color:#10665f}
+.studio .primary{background:var(--teal);color:white}
+.studio .danger{color:#af4c38}
+.studio button:disabled{opacity:.45;cursor:default}
+.studio canvas{position:relative;inset:auto;grid-column:2;grid-row:2;width:100%;height:100%;min-width:0;min-height:0}
+.studio section{flex-direction:column;grid-row:2;overflow:auto;padding:16px}
+.studio .catalog{grid-column:1;border-right:1px solid #d9e2e2}
+.studio .inspector{grid-column:3;border-left:1px solid #d9e2e2}
+.studio h3,.studio p{margin:3px 0;line-height:1.6}
+.studio h3{font-size:17px}
+.studio label,.studio .strip,.studio .history{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.studio label,.studio small{font:13px/1.55 'Microsoft YaHei';color:#55737a}
+.studio input,.studio select,.studio textarea{font:14px 'Microsoft YaHei';color:var(--ink);background:#f5f8f8;border:1px solid #dce7e7;min-width:0;padding:8px;border-radius:7px}
+.studio label input,.studio label select,.studio .strip button{flex:1}
+.studio label input[type=color]{height:34px;padding:3px}
+.studio .strip button{padding:8px 6px}
+.studio .records{min-height:0;overflow:auto;flex:1}
+.studio .records button{text-align:left;width:100%;display:block;overflow:hidden;text-overflow:ellipsis;background:transparent;font-weight:normal}
+.studio .records button.active,.studio .records button:hover{background:#deefea}
+.studio i{display:inline-block;min-width:33px;font:12px monospace;color:#628882}
+.studio .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.studio .grid label{display:block}
+.studio .grid input{display:block;width:100%}
+.studio .upload{border:1px dashed #5f9389;justify-content:center;overflow:hidden}
+.studio .upload input{display:none}
+.studio .tools{grid-row:3;border-top:1px solid #d2dedb;color:#486569}
+.studio .tools span{white-space:normal}
+.studio dialog{width:min(550px,92vw);padding:24px;border:none;color:var(--ink);border-radius:16px;max-height:80vh}
+.studio dialog::backdrop{background:#12364655}
+.studio dialog label,.studio .history{margin:10px 0}
+.studio dialog .close{float:right}
+.studio dialog textarea{width:100%;height:180px;margin:12px 0}
+.studio pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.studio.capture{display:block}
+.studio.capture :is(nav,section,.tools){display:none}
+@media(max-width:940px){.studio{grid-template-columns:166px 1fr 225px}.studio section{padding:8px}}
+@media(max-width:700px){.studio{grid-template-columns:40% 60%;grid-template-rows:50px 1fr 34vh 50px}.studio canvas{grid-column:1/-1;grid-row:2}.studio section{grid-row:3}.studio .inspector{grid-column:2}.studio .tools{grid-row:4}.studio .tools span{font-size:11px}.studio-link{top:72px;left:14px}}
+
+.camera-only :is(header,aside,footer,#detail,#labels,#about,#help,.studio-link,#climate){display:none!important}

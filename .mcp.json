@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "campus-forge": {
+      "command": "node",
+      "args": ["mcp/dist/server.js"]
+    }
+  }
+}

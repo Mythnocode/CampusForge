@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "buildings.h"
 #include "api.h"
 
@@ -96,12 +97,170 @@ static void help(void){
          "  /search 关键词   /buildings   /manage 编号 别名   /tour\n"
          "  /campus [ID]    /new ID 名称 经度 纬度   /edit 编辑器\n"
          "  /add [文件]   /move ID 东移米 北移米   /rename ID 名称\n"
+         "  /api 配置模型  /api status 查看配置  /api test 测试连接\n"
+         "  /ai 创建西安工程大学金花校区  （自动生成整个三维校园，需 Node.js）\n"
+         "  /generate 学校校区名 [校区ID] [参考图.png] [--replace] [--photos]  一键生成（照片发给已配置模型）\n"
+         "  /ai 指令（发送建筑摘要至已配置模型，生成新草稿）\n"
+         "  /import GeoJSON路径（空校区）  /node 拆分路口\n"
          "  /road 名称 东1 北1 东2 北2    /check 检查路网\n"
          "  /begin   /preview   /attach 草稿码   /diff   /commit   /cancel\n"
          "  /history  /restore 版本号  /undo  /redo  /rpc JSON  /exit");
 }
+static bool path_like(const char *s){
+    size_t n=strlen(s);
+    return n>4&&(!_stricmp(s+n-4,".png")||!_stricmp(s+n-4,".jpg")||!_stricmp(s+n-5,".jpeg"));
+}
+static bool ascii_id(const char *s){
+    size_t n=strlen(s);
+    if(!n||n>48)return false;
+    for(size_t i=0;i<n;i++)if(!(isalnum((unsigned char)s[i])||s[i]=='_'||s[i]=='-'))return false;
+    return true;
+}
+static bool create_intent(const char *p){
+    bool verb=strstr(p,"制作")||strstr(p,"创建")||strstr(p,"生成")||strstr(p,"新建")||strstr(p,"搭建")||
+        strstr(p,"建一个")||strstr(p,"做一个")||strstr(p,"重建")||strstr(p,"重新生成");
+    bool noun=strstr(p,"校区")||strstr(p,"大学")||strstr(p,"学院")||strstr(p,"校园");
+    return verb&&noun;
+}
+static void run_generator(const char *name,const char *campus_arg,const char *image,bool replace,bool photos){
+    if(*draft){puts("请先结束当前草稿");return;}
+    if(!*name){puts("请提供学校或校区名称，例如 /generate 西安工程大学金花校区");return;}
+    char tmp[MAX_PATH],req[MAX_PATH];
+    GetTempPathA(MAX_PATH,tmp);
+    snprintf(req,sizeof req,"%sxpu-gen-%lu.json",tmp,(unsigned long)GetCurrentProcessId());
+    FILE *f=fopen(req,"wb");
+    if(!f){puts("无法创建临时请求文件");return;}
+    J *q=obj();add(q,"name",string(name));
+    if(*campus_arg)add(q,"campus",string(campus_arg));
+    if(*image)add(q,"referenceImage",string(image));
+    if(photos)add(q,"photos",cJSON_CreateTrue());
+    if(replace)add(q,"replace",cJSON_CreateTrue());
+    char *text=cJSON_PrintUnformatted(q);fwrite(text,1,strlen(text),f);free(text);drop(q);fclose(f);
+    char exe[MAX_PATH],root[MAX_PATH]="";GetModuleFileNameA(NULL,exe,MAX_PATH);
+    char *s1=strrchr(exe,'\\');if(s1)*s1=0;
+    char *s2=strrchr(exe,'\\');if(s2){*s2=0;snprintf(root,sizeof root,"%s",exe);}else snprintf(root,sizeof root,".");
+    char cmd[4096];
+    snprintf(cmd,sizeof cmd,"node \"%s\\mcp\\generator-cli.mjs\" --request \"%s\" 2>&1",root,req);
+    FILE *p=_popen(cmd,"r");
+    if(!p){puts("无法启动生成器（需要 Node.js）");remove(req);return;}
+    char buf[32768];bool got=false,failed=false;
+    while(fgets(buf,sizeof buf,p)){
+        if(!strncmp(buf,"@@STEP ",7)){
+            J *s=cJSON_Parse(buf+7);
+            if(s){bool ok=!get(s,"ok")||get(s,"ok")->valueint;if(!ok)failed=true;printf("  %s %s",ok?"✓":"✗",str(s,"label"));
+                if(*str(s,"detail"))printf(" — %s",str(s,"detail"));
+                if(get(s,"ms"))printf(" (%dms)",(int)num(s,"ms"));
+                puts("");drop(s);}
+        }else if(!strncmp(buf,"@@RESULT ",9)){
+            J *r=cJSON_Parse(buf+9);
+            if(r&&*str(r,"campus")){strncpy(campus,str(r,"campus"),49);campus[49]=0;head=0;from=0;got=true;}
+            drop(r);
+        }else if(!strncmp(buf,"@@ERROR ",8)){
+            J *e=cJSON_Parse(buf+8);if(!failed)puts(str(e,"message"));drop(e);got=true;
+        }else{
+            fputs(buf,stdout);
+        }
+    }
+    int rc=_pclose(p);remove(req);
+    if(!got&&rc!=0)puts("生成失败：请确认已安装 Node.js 且 mcp/node_modules 依赖完整");
+}
+static bool api_input(const char *label,char *value,int size,bool secret){
+    printf("%s",label);fflush(stdout);
+    HANDLE h=GetStdHandle(STD_INPUT_HANDLE);DWORD mode,n;
+    if(GetConsoleMode(h,&mode)){
+        wchar_t w[4096]={0};
+        if(secret&&!SetConsoleMode(h,mode&~ENABLE_ECHO_INPUT))return false;
+        BOOL ok=ReadConsoleW(h,w,4095,&n,NULL);
+        if(secret){SetConsoleMode(h,mode);puts("");}
+        w[wcscspn(w,L"\r\n")]=0;
+        if(!ok||!n||!WideCharToMultiByte(CP_UTF8,0,w,-1,value,size,NULL,NULL))return false;
+    }else{
+        if(!fgets(value,size,stdin)||!strchr(value,'\n'))return false;
+        value[strcspn(value,"\r\n")]=0;
+    }
+    return true;
+}
 static void command(char *line){
     line[strcspn(line,"\r\n")]=0;
+    if(eq(line,"/api test")){show(call(request("ai_test")));return;}
+    if(eq(line,"/api status")){show(call(request("ai_config")));return;}
+    if(eq(line,"/api")){
+        show(call(request("ai_config")));
+        char url[2048],model[256],key[4096];
+        if(!api_input("Chat Completions URL（空行取消）> ",url,sizeof url,false)||!*url||
+           !api_input("模型 ID > ",model,sizeof model,false)||!*model||
+           !api_input("API Key（隐藏，同地址留空保留，- 清除）> ",key,sizeof key,true))return;
+        J *q=request("ai_save");add(q,"url",string(url));add(q,"model",string(model));
+        if(eq(key,"-"))add(q,"clear",cJSON_CreateTrue());else add(q,"key",string(key));
+        SecureZeroMemory(key,sizeof key);show(call(q));return;
+    }
+    line[strcspn(line,"\r\n")]=0;
+    if(!strncmp(line,"/ai ",4)){
+        const char *prompt=line+4;while(*prompt==' ')prompt++;
+        if(create_intent(prompt)||(!strchr(prompt,' ')&&strlen(prompt)>6&&!strcmp(prompt+strlen(prompt)-6,"校区"))){
+            char tmp[2048],name[512]="",cid[64]="",image[512]="";strncpy(tmp,prompt,sizeof tmp-1);tmp[sizeof tmp-1]=0;
+            bool replace=strstr(prompt,"重建")||strstr(prompt,"重新生成")||strstr(prompt,"覆盖");
+            char *toks[64];int nt=0;
+            for(char *t=strtok(tmp," \t");t&&nt<64;t=strtok(NULL," \t"))toks[nt++]=t;
+            if(nt){
+                char *first=toks[0];
+                const char *verbs[]={"请帮我","帮我","请","创建整个","创建","生成整个","生成","新建","搭建","重新生成","重建","做一个","建一个","整个","一个","制作","为我","帮忙"};
+                bool again=true;
+                while(again){again=false;for(size_t vi=0;vi<sizeof verbs/sizeof *verbs;vi++){size_t vl=strlen(verbs[vi]);
+                    if(!strncmp(first,verbs[vi],vl)&&strlen(first)>vl){first+=vl;again=true;break;}}}
+                snprintf(name,sizeof name,"%s",first);
+                for(int i=1;i<nt;i++){
+                    if(strstr(toks[i],"参考图")||strstr(toks[i],"参考地图")||strstr(toks[i],"平面图"))continue;
+                    if(path_like(toks[i]))snprintf(image,sizeof image,"%s",toks[i]);
+                    else if(!*cid&&ascii_id(toks[i]))snprintf(cid,sizeof cid,"%s",toks[i]);
+                    else{strncat(name," ",sizeof name-strlen(name)-1);strncat(name,toks[i],sizeof name-strlen(name)-1);}
+                }
+            }
+            char *end=strstr(name,"校区");
+            if(end)end[strlen("校区")]=0;
+            run_generator(name,cid,image,replace,false);return;
+        }
+        if(*draft){puts("请先结束当前草稿");return;}
+        J *q=request("ai_plan");add(q,"prompt",string(line+4));
+        J *plan=call(q);
+        if(get(plan,"error")||!len(get(plan,"operations"))){show(plan);return;}
+        q=request("edit_begin");add(q,"expected",copy(get(plan,"revision")));
+        J *r=call(q);
+        if(!*str(r,"draft")){drop(plan);show(r);return;}
+        strcpy(draft,str(r,"draft"));drop(r);
+        q=request("batch");add(q,"operations",copy(get(plan,"operations")));
+        show(plan);show(call(q));head=0;
+        puts("草稿已打开，/diff 核对，/preview 预览，/commit 提交或 /cancel 放弃");return;
+    }
+    if(!strncmp(line,"/generate ",10)){
+        char tmp[2048],name[512]="",cid[64]="",image[512]="";strncpy(tmp,line+10,sizeof tmp-1);tmp[sizeof tmp-1]=0;
+        bool replace=false,photos=false;char *toks[64];int nt=0;
+        for(char *t=strtok(tmp," \t");t&&nt<64;t=strtok(NULL," \t"))toks[nt++]=t;
+        for(int i=0;i<nt;i++){
+            if(!strcmp(toks[i],"--photos")){photos=true;continue;}
+            if(!strcmp(toks[i],"--replace")){replace=true;continue;}
+            if(path_like(toks[i])){snprintf(image,sizeof image,"%s",toks[i]);continue;}
+            if(i>0&&!*cid&&ascii_id(toks[i])){snprintf(cid,sizeof cid,"%s",toks[i]);continue;}
+            if(*name)strncat(name," ",sizeof name-strlen(name)-1);
+            strncat(name,toks[i],sizeof name-strlen(name)-1);
+        }
+        run_generator(name,cid,image,replace,photos);return;
+    }
+    if(!strncmp(line,"/import ",8)){
+        char *path=line+8;while(*path==' ')path++;
+        if(*path=='"'){path++;path[strcspn(path,"\"")]=0;}
+        wchar_t wide[2048];
+        FILE *file=MultiByteToWideChar(CP_UTF8,0,path,-1,wide,2048)?_wfopen(wide,L"rb"):NULL;
+        if(!file){puts("无法打开 GeoJSON 文件");return;}
+        long n=fseek(file,0,SEEK_END)?-1:ftell(file);rewind(file);
+        char *buf=n>0&&n<=8*1024*1024?malloc(n+1):NULL;
+        J *data=NULL;
+        if(buf&&fread(buf,1,n,file)==(size_t)n){buf[n]=0;data=cJSON_ParseWithOpts(buf,NULL,1);}
+        fclose(file);free(buf);
+        if(!data){puts("需要有效的 UTF-8 GeoJSON，最大 8 MB");return;}
+        J *q=request("campus_import_geojson");add(q,"data",data);
+        show(call(q));head=0;return;
+    }
     if(!strncmp(line,"/rpc ",5)){
         J *q=cJSON_Parse(line+5);
         if(!cJSON_IsObject(q)){drop(q);puts("请输入 JSON 对象");return;}
@@ -159,9 +318,9 @@ static void command(char *line){
         double points[]={atof(b),atof(c),atof(d),atof(e)};
         add(q,"a",cJSON_CreateDoubleArray(points,2));add(q,"b",cJSON_CreateDoubleArray(points+2,2));
     }else{
-        const char *commands[]={"/campus","/begin","/commit","/cancel","/diff","/history","/restore","/undo","/redo","/check"};
-        const char *ops[]={"campus_list","edit_begin","edit_commit","edit_cancel","edit_diff","history_list","history_restore","undo","redo","graph_validate"};
-        for(int i=0;i<10;i++)if(eq(cmd,commands[i]))q=request(ops[i]);
+        const char *commands[]={"/campus","/begin","/commit","/cancel","/diff","/history","/restore","/undo","/redo","/check","/node"};
+        const char *ops[]={"campus_list","edit_begin","edit_commit","edit_cancel","edit_diff","history_list","history_restore","undo","redo","graph_validate","road_node"};
+        for(int i=0;i<11;i++)if(eq(cmd,commands[i]))q=request(ops[i]);
         if(!q){puts("请检查命令和参数，输入 /help");return;}
         if(eq(cmd,"/restore")&&a)add(q,"revision",number(atoi(a)));
     }
@@ -188,7 +347,7 @@ int main(int argc,char **argv){
         fflush(stdout);Sleep(INFINITE);return 0;
     }
     printf("%s\n  █   █  ████   █   █    CampusForge  /  XPU\n   █ █   █   █  █   █\n    █    ████   █   █    西安工程大学\n   █ █   █      █   █    CLI  ·  Vue  ·  MCP\n  █   █  █       ███     " URL "%s\n\n",color?"\033[38;5;79m":"",color?"\033[0m":"");
-    char line[1024];
+    char line[8192];
     for(;;){
         catalog(&menu);
         printf("\n  %s  /  %s  ·  v%d  ·  %d 个地点%s\n",title,campus,head,menu.places,*draft?"   [草稿]":"");

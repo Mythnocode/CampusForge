@@ -16,3 +16,7 @@ README.local.md
 .env.*
 data/model-*.bin
 data/model-*.tsv
+data/generator-cache/
+data/generated/
+
+data/ai.dat*

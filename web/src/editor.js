@@ -2,6 +2,7 @@ import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {TransformControls} from 'three/examples/jsm/controls/TransformControls.js'
 import {build,shape,decoration,mesh,transform} from './geometry'
+import {courtyard} from './courtyard'
 import {dispose} from './models'
 
 const vector=([e,n],up=0)=>new T.Vector3(e,up,-n)
@@ -23,7 +24,23 @@ export function editor(canvas,handlers){
  selection.visible=false
  let layer=new T.Group(),targets=new Map(),generation=0,clicked,drag=false,extent,center,mode='translate'
  let selected=null,ghost=null
- function draw(){renderer.render(scene,camera)}
+ let labels=[],framing=[]
+ function draw(){
+  const occupied=[]
+  if(!labels.length){renderer.render(scene,camera);return}
+  camera.updateMatrixWorld()
+  for(const {node,point,width} of labels){
+   const v=point.clone().project(camera)
+   const x=(1+v.x)*canvas.clientWidth/2,y=(1-v.y)*canvas.clientHeight/2
+   node.style.visibility='hidden'
+   if(x<width/2||x>canvas.clientWidth-width/2||y<16||y>canvas.clientHeight-16||
+     occupied.some(([a,b,d])=>Math.abs(y-b)<29&&Math.abs(x-a)<(width+d)/2+7))continue
+   occupied.push([x,y,width])
+   node.style.transform='translate('+Math.round(x-width/2)+'px,'+Math.round(y-12)+'px)'
+   node.style.visibility='visible'
+  }
+  renderer.render(scene,camera)
+ }
  function size(){
   const w=canvas.clientWidth,h=canvas.clientHeight
   renderer.setSize(w,h,false)
@@ -52,7 +69,19 @@ export function editor(canvas,handlers){
   controls.target.copy(mid)
   camera.position.copy(mid).addScaledVector(new T.Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)),18000)
   camera.zoom=zoom||Math.min(canvas.clientWidth,canvas.clientHeight)/Math.max(5,span)
-  camera.updateProjectionMatrix();controls.update();draw()
+  camera.updateProjectionMatrix();controls.update()
+  if(!target&&!zoom&&framing.length){
+   // Feed the projected corners back into the camera to avoid clipped or tiny maps.
+   camera.updateMatrixWorld()
+   let spanX=0,spanY=0
+   for(const p of framing){
+    const v=p.clone().project(camera)
+    spanX=Math.max(spanX,Math.abs(v.x));spanY=Math.max(spanY,Math.abs(v.y))
+   }
+   camera.zoom=T.MathUtils.clamp(camera.zoom*.91/Math.max(.01,spanX,spanY),controls.minZoom,controls.maxZoom)
+   camera.updateProjectionMatrix()
+  }
+  draw()
  }
  function select(key,tool=mode,show=true){
   if(selected!==key)clearGhost()
@@ -79,7 +108,7 @@ export function editor(canvas,handlers){
   const o=targets.get(selected)
   if(kind==='buildings'&&o?.userData.native&&!ghost){
     transform(o,v)
-    if(v.color)o.traverse(m=>{if(m.isMesh)for(const mat of [m.material].flat())mat.color?.set(v.color)})
+    if(v.color)o.traverse(m=>{if(m.isMesh&&(v.asset||m.userData.wall))for(const mat of [m.material].flat())mat.color?.set(v.color)})
     selection.box.setFromObject(o)
   }else if(kind==='buildings'&&ghost){
     transform(ghost,v)
@@ -130,11 +159,19 @@ export function editor(canvas,handlers){
    add(ground)
    const box=new T.Box3().setFromObject(ground)
    center=box.getCenter(new T.Vector3())
+   framing=s.boundary.map(p=>vector(p))
+   for(const b of s.buildings){
+    const radius=Math.hypot(b.width,b.depth)/2
+    for(const x of [-radius,radius])for(const y of [-radius,radius])
+     framing.push(new T.Vector3(b.east+x,b.height,-b.north+y))
+   }
    const dims=box.getSize(new T.Vector3())
    extent=Math.max(dims.x,dims.z)*1.22
    const grid=new T.GridHelper(Math.ceil(extent/50)*50,Math.min(250,Math.ceil(extent/50)*5),0x789b95,0x92adb0)
    grid.position.copy(center);grid.position.y=.02
-   grid.material.transparent=true;grid.material.opacity=.23;add(grid)
+   grid.material.transparent=true;grid.material.opacity=.23
+   if(handlers.editing())add(grid)
+   else dispose(grid)
    for(const r of s.roads)add(road(r),'roads:'+r.id)
    for(const d of s.decor)add(decoration(d),'decor:'+d.id)
    for(const b of s.buildings){
@@ -144,6 +181,20 @@ export function editor(canvas,handlers){
    if(token!==generation){dispose(next);return}
    clearGhost();handle.detach();selection.visible=false
    scene.remove(layer);dispose(layer);layer=next;scene.add(layer);targets=index
+   for(const {node} of labels)node.remove()
+   labels=[]
+   if(!handlers.editing()){
+    const important=b=>['图书馆','北门','西门','学生食堂','田径场'].includes(b.name)
+    for(const b of [...s.buildings].sort((a,b)=>important(b)-important(a))){
+     if(b.name.startsWith('附属建筑'))continue
+     const node=document.createElement('button')
+     node.textContent=b.name;node.className='pin'+(important(b)?' landmark':'')
+     node.onclick=()=>handlers.click('buildings:'+b.id,[b.east,b.north],false)
+     canvas.parentElement.appendChild(node)
+     labels.push({node,point:new T.Vector3(b.east,b.height+6,-b.north)})
+    }
+   }
+   for(const label of labels)label.width=label.node.offsetWidth
    size()
    if(first)cameraView()
    draw()
@@ -160,5 +211,28 @@ export function editor(canvas,handlers){
    while(o&&!o.userData.key)o=o.parent
    handlers.click(o?.userData.key,[+p.x.toFixed(2),+(-p.z).toFixed(2)],e.shiftKey)
  })
- return {load,select,preview,stage,cameraView,route,draw,clean(){handle.detach();selection.visible=false;draw()}}
+ return {load,select,preview,stage,cameraView,route,draw,clean(solo){
+  handle.detach();selection.visible=false
+  if(solo){
+   const target=targets.get('buildings:'+solo)
+   if(!target)throw Error('建筑不存在')
+   for(const child of layer.children)child.visible=child===target
+   const base=mesh(new T.PlaneGeometry(200000,200000).rotateX(-Math.PI/2),'#d4dfdc')
+   courtyard(layer,target)
+   base.castShadow=false
+   layer.add(base)
+   const bounds=new T.Box3().setFromObject(target),center=bounds.getCenter(new T.Vector3())
+   const radius=bounds.getSize(new T.Vector3()).length()*.63
+   renderer.shadowMap.enabled=true
+   renderer.shadowMap.type=T.PCFSoftShadowMap
+   sun.position.copy(center).add(new T.Vector3(-1,1.5,camera.position.z<center.z?-1:1).multiplyScalar(radius*2))
+   sun.target.position.copy(center);scene.add(sun.target)
+   sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
+   Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,far:radius*8})
+   sun.shadow.camera.updateProjectionMatrix()
+   sun.shadow.normalBias=.048;sun.shadow.bias=-.0001
+   target.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true})
+  }
+  draw()
+ }}
 }

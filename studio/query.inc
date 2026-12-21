@@ -4,7 +4,7 @@ static Campus graph;
 static J *by_index[P+1];
 static int node(double e,double n){
     for(int i=0;i<graph.count;i++)
-        if(hypot(graph.points[i].x-e,graph.points[i].z-n)<.0001)return i;
+        if(hypot(graph.points[i].x-e,graph.points[i].z-n)<.01)return i;
     if(graph.count==N)return -1;
     graph.points[graph.count]=(Point){e,n};graph.head[graph.count]=-1;
     return graph.count++;

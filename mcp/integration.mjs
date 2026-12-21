@@ -5,15 +5,33 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {spawn,execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
 import {once} from 'node:events'
 const root=process.cwd(),base='http://127.0.0.1:8876'
 if(await fetch(base+'/health').then(()=>true).catch(()=>false))throw Error('请先关闭 8876 测试服务')
 const cwd=fs.mkdtempSync(path.join(root,'build/verify-'))
 fs.mkdirSync(cwd+'/data')
-for(const f of ['campus.tsv','lintong.json'])fs.copyFileSync('data/'+f,cwd+'/data/'+f)
+for(const f of ['campus.tsv','lintong.json','jinhua.geojson'])fs.copyFileSync('data/'+f,cwd+'/data/'+f)
 fs.cpSync('web/dist',cwd+'/web/dist',{recursive:true})
 const exe=path.join(root,'build/studio.exe')
 const start=async()=>{const p=spawn(exe,['--server'],{cwd,windowsHide:true});await once(p.stdout,'data');return p}
+const mock=createServer(async(req,res)=>{
+ let input=''
+ req.setEncoding('utf8')
+ for await(const chunk of req)input+=chunk
+ assert.equal(req.headers.authorization,'Bearer local-test-secret')
+ const messages=JSON.parse(input).messages
+ if(messages.length===1){res.end(JSON.stringify({choices:[{message:{content:'OK'}}]}));return}
+ const parts=messages[1].content
+ const ctx=JSON.parse(parts[0].text)
+ const op=ctx.instruction==='拒绝'?'building_delete':'building_move'
+ const reply=parts[1]?.image_url?'图片':'平移'
+ const content=JSON.stringify({reply,operations:[{op,id:11,de:2,dn:0}]})
+ res.end(JSON.stringify({choices:[{message:{content}}]}))
+})
+mock.listen(0,'127.0.0.1')
+await once(mock,'listening')
+Object.assign(process.env,{XPU_AI_URL:'http://127.0.0.1:'+mock.address().port+'/v1/chat/completions',XPU_AI_KEY:'test',XPU_AI_MODEL:'test'})
 let server=await start(),browser
 const client=new Client({name:'xpu-test',version:'1'})
 const cli=input=>execFileSync(exe,[],{cwd,input:input+'\n/exit\n',encoding:'utf8',windowsHide:true})
@@ -27,6 +45,50 @@ try{
   if(r.isError)throw Error(name+': '+r.content[0].text)
   return name==='scene_capture'?r.content[0].data:JSON.parse(r.content[0].text)
  }
+ const j={campus:'jinhua'}
+ const setup=cli('/api\n'+process.env.XPU_AI_URL+'\nmock-model\nlocal-test-secret\n/api status')
+ assert(!setup.includes('local-test-secret'))
+ assert(!fs.readFileSync(cwd+'/data/ai.dat').includes('local-test-secret'))
+ const vision=await fetch(base+'/rpc',{method:'POST',headers:{'X-XPU':'studio'},body:JSON.stringify({op:'ai_vision',messages:[{role:'system',content:'test'},{role:'user',content:[{type:'text',text:'{}'},{type:'image_url',image_url:{url:'data:image/png;base64,YQ=='}}]}]})}).then(r=>r.json())
+ assert.equal(JSON.parse(vision.content).reply,'图片')
+ const config=await call('ai_config',j)
+ assert.equal(config.model,'mock-model')
+ assert(config.hasKey&&!config.key)
+ const first=await call('campus_info',j)
+ assert.equal(first.buildings,48)
+ const proposal=await call('ai_plan',{...j,prompt:'平移'})
+ assert.equal(proposal.operations[0].de,2)
+ await call('ai_plan',{...j,prompt:'拒绝'},true)
+ assert.equal((await call('campus_info',j)).revision,first.revision)
+ const terminal=spawn(exe,[],{cwd,windowsHide:true})
+ let output=''
+ terminal.stdout.setEncoding('utf8').on('data',chunk=>output+=chunk)
+ terminal.stdin.end('/campus jinhua\n/ai 平移\n/cancel\n/exit\n')
+ await once(terminal,'close')
+ assert.match(output,/草稿已打开/)
+ assert.equal((await call('campus_info',j)).revision,first.revision)
+ console.log('AI plan dry run, CLI cancellation and rejection ok')
+ assert.equal((await call('graph_validate',j)).components,1)
+ for(let to=2;to<=48;to++){
+  const args={...j,from:1,to}
+  const d=await call('route_plan',args)
+  const a=await call('route_plan',{...args,algo:'astar'})
+  assert(Math.abs(d.meters-a.meters)<.01)
+ }
+ assert.match(cli('/campus jinhua\n/route 北门 图书馆'),/325.9 米/)
+ fs.writeFileSync('build/jinhua.png',Buffer.from(await call('scene_capture',{...j,view:'tour'}),'base64'))
+ const data={type:'FeatureCollection',features:[[[109,34],[109.002,34]],[[109.001,33.999],[109.001,34.001]]].map(coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}}))}
+ await call('campus_create',{campus:'geo',name:'导入测试',origin:[109,34],data})
+ assert.equal((await call('graph_validate',{campus:'geo'})).roads,4)
+ await call('road_node',{campus:'geo'})
+ assert.equal((await call('graph_validate',{campus:'geo'})).nodes,5)
+ await call('campus_import_geojson',{campus:'geo',data},true)
+ cli('/new fromfile 文件测试 0 0\n/import data/jinhua.geojson')
+ assert.equal((await call('campus_info',{campus:'fromfile'})).buildings,48)
+ await call('campus_create',{campus:'frommcp',name:'文件工具',origin:[0,0]})
+ await call('campus_import_geojson',{campus:'frommcp',file:'data/jinhua.geojson'})
+ assert.equal((await call('campus_info',{campus:'frommcp'})).buildings,48)
+ console.log('Jinhua 47 routes and GIS OK')
  await call('campus_create',{name:'集成测试',origin:[109,34]})
  await call('batch',{operations:[
   {op:'building_create',name:'教学楼',east:-80,north:10},
@@ -57,6 +119,33 @@ try{
  const errors=[]
  p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.stack.slice(0,380))})
  p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,260))})
+ await p.goto(base+'/?campus=jinhua&studio=1')
+ await p.waitForFunction(()=>window.campusReady)
+ await p.locator('.records button').filter({hasText:'图书馆'}).click()
+ await p.getByText('复制 Ctrl+D').click()
+ await p.getByText('对齐 1 m / 15°').click()
+ await p.getByRole('button',{name:'取消',exact:true}).click()
+ await p.waitForSelector('.inspector h3:text("步行导航")')
+ await p.getByText('AI 辅助',{exact:true}).click()
+ await p.locator('dialog summary').filter({hasText:'模型设置'}).click()
+ await p.getByPlaceholder('填写服务商提供的模型名').fill('vue-model')
+ await p.getByText('保存并测试').click()
+ await p.waitForSelector('dialog p:text("连接成功")')
+ assert.match(cli('/api status'),/vue-model/)
+ await p.fill('dialog textarea','平移')
+ await p.setInputFiles('dialog input[type=file]','build/jinhua.png')
+ await p.getByText('生成建议').click()
+ await p.waitForSelector('dialog pre:text("图片")')
+ await p.getByText('新建草稿预览').click()
+ await p.waitForSelector('dialog',{state:'hidden'})
+ const draftId=new URL(p.url()).searchParams.get('draft')
+ assert(draftId)
+ const old=await call('building_get',{...j,id:11})
+ assert.equal((await call('building_get',{...j,draft:draftId,id:11})).east,old.east+2)
+ await p.getByText('放弃草稿').click()
+ await p.waitForFunction(()=>!location.search.includes('draft'))
+ assert.equal((await call('campus_info',j)).revision,first.revision)
+ console.log('Vue photo → AI draft → MCP → cancel ok')
  await p.goto(base+'/?campus=demo&studio=1')
  await p.waitForFunction(()=>window.campusReady)
  await p.screenshot({path:'build/editor.png'})
@@ -111,9 +200,14 @@ try{
  console.log('Lintong draft screenshot and isolation ok')
  server.kill();await once(server,'exit');server=await start()
  assert.equal((await call('building_get',{id:4})).name,'实验中心')
- console.log('restart ok')
+ assert.equal((await call('ai_config',j)).model,'vue-model')
+ assert((await call('ai_plan',{...j,prompt:'平移'})).operations.length)
+ cli('/api\n'+process.env.XPU_AI_URL+'/different\nchanged\n\n')
+ assert.equal((await call('ai_config',j)).hasKey,false)
+ console.log('restart and key isolation ok')
 }finally{
  await browser?.close()
  await client.close()
  server.kill()
+ mock.close()
 }

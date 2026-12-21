@@ -7,6 +7,8 @@
 #include "api.h"
 #include "buildings.h"
 
+#include "assistant.inc"
+#include "generator.inc"
 static SOCKET listener;
 static CRITICAL_SECTION lock;
 static volatile LONG epoch;
@@ -58,8 +60,34 @@ static void handle(SOCKET s){
         if(eq(path,"/rpc")){
             J *q=cJSON_ParseWithOpts(body,NULL,1);
             if(q){
-                result=dispatch(q);
-                if(!get(result,"error")&&(get(result,"revision")||eq(str(q,"op"),"campus_create"))&&
+                if(eq(str(q,"op"),"ai_config")||eq(str(q,"op"),"ai_save"))result=configure(q);
+                else if(eq(str(q,"op"),"ai_test")||eq(str(q,"op"),"ai_vision")){
+                    J *cfg=settings();LeaveCriticalSection(&lock);
+                    result=eq(str(q,"op"),"ai_test")?probe(cfg):vision(cfg,q);drop(cfg);EnterCriticalSection(&lock);
+                }else if(eq(str(q,"op"),"campus_generate")){
+                    LeaveCriticalSection(&lock);
+                    result=generate_campus(q);
+                    EnterCriticalSection(&lock);
+                }else if(eq(str(q,"op"),"ai_plan")){
+                    J *read=obj();add(read,"op",string("campus_info"));add(read,"campus",string(str(q,"campus")));
+                    add(read,"draft",string(str(q,"draft")));
+                    J *snapshot=dispatch(read);drop(read);
+                    if(get(snapshot,"error"))result=snapshot;
+                    else{
+                        J *cfg=settings();LeaveCriticalSection(&lock);
+                        J *trial=copy(snapshot);
+                        result=plan_map(q,trial,cfg);drop(cfg);drop(trial);
+                        EnterCriticalSection(&lock);
+                        J *check=copy(q);put(check,"op",string("campus_info"));
+                        J *live=dispatch(check);drop(check);
+                        if(!get(result,"error")&&(num(live,"revision")!=num(snapshot,"revision")||
+                            !cJSON_Compare(get(live,"state"),get(snapshot,"state"),1))){
+                            drop(result);result=fail("地图已变化，请重新生成建议");
+                        }
+                        drop(live);drop(snapshot);
+                    }
+                }else result=dispatch(q);
+                if(!eq(str(q,"op"),"campus_generate")&&!get(result,"unchanged")&&!eq(str(q,"op"),"ai_plan")&&!get(result,"error")&&(get(result,"revision")||eq(str(q,"op"),"campus_create"))&&
                    !eq(str(q,"op"),"version")&&!eq(str(q,"op"),"campus_info")&&!eq(str(q,"op"),"edit_preview")&&!eq(str(q,"op"),"edit_diff")&&!eq(str(q,"op"),"campus_export"))
                     InterlockedIncrement(&epoch);
                 drop(q);

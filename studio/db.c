@@ -87,6 +87,27 @@ static bool migrate(J *s){
     }
     return true;
 }
+static J *empty_map(const char *id){
+    J *s=obj();add(s,"id",string(id));add(s,"buildings",array());add(s,"roads",array());
+    add(s,"decor",array());add(s,"environment",obj());
+    add(s,"nextBuilding",number(1));add(s,"nextRoad",number(1));add(s,"nextDecor",number(1));
+    return s;
+}
+static void seed_jinhua(void){
+    if(scalar(sql("SELECT head FROM campuses WHERE id='jinhua'")))return;
+    J *data=read_file("data/jinhua.geojson");
+    if(!data)return;
+    J *s=empty_map("jinhua"),*q=obj();
+    add(q,"op",string("campus_create"));add(q,"name",string("西安工程大学金花校区"));
+    const char *err=mutate(s,q);
+    put(q,"op",string("campus_import_geojson"));add(q,"data",data);
+    if(!err)err=mutate(s,q);
+    if(err)fprintf(stderr,"金花校区导入失败 %s\n",err);
+    else if(!run(sql("BEGIN IMMEDIATE"))||!persist(s,0,"金花校区 · OSM 与校图示意")||!run(sql("COMMIT"))){
+        run(sql("ROLLBACK"));fprintf(stderr,"金花校区保存失败\n");
+    }
+    drop(q);drop(s);
+}
 bool database_open(void){
     if(sqlite3_open("data/campus.db",&db)!=SQLITE_OK)return false;
     sqlite3_busy_timeout(db,3000);
@@ -102,6 +123,7 @@ bool database_open(void){
         bool ok=s&&run(sql("BEGIN IMMEDIATE"))&&migrate(s)&&persist(s,0,"临潼原始地图")&&run(sql("COMMIT"));
         drop(s);if(!ok){run(sql("ROLLBACK"));return false;}
     }
+    seed_jinhua();
     return true;
 }
 static J *list(bool history,const char *id){
@@ -137,6 +159,15 @@ static J *diff(J *before,J *after){
     }
     return rows;
 }
+static const char *check_generated(J *s,J *q){
+    if(!cJSON_IsTrue(get(q,"requireConnected")))return NULL;
+    J *check=obj();add(check,"op",string("graph_validate"));
+    J *graph=query_map(s,check);drop(check);
+    bool ok=num(graph,"components")==1&&len(get(graph,"access"))>=2&&
+        !len(get(graph,"missingOrFarEntrance"));
+    drop(graph);
+    return ok?NULL:"生成路网未通过连通与入口检查，未保存";
+}
 static J *execute(J *q){
     const char *op=str(q,"op"),*id=get(q,"campus")?str(q,"campus"):"lintong",*token=str(q,"draft");
     if(eq(op,"campus_list"))return list(false,id);
@@ -145,9 +176,9 @@ static J *execute(J *q){
     int head=scalar(sql("SELECT head FROM campuses WHERE id=%Q",id));
     if(eq(op,"campus_create")){
         if(head)return fail("校区 ID 已存在");
-        J *s=obj();add(s,"id",string(id));add(s,"buildings",array());add(s,"roads",array());add(s,"decor",array());add(s,"environment",obj());
-        add(s,"nextBuilding",number(1));add(s,"nextRoad",number(1));add(s,"nextDecor",number(1));
+        J *s=empty_map(id);
         const char *error=mutate(s,q);
+        if(!error)error=check_generated(s,q);
         bool ok=!error&&persist(s,0,"创建校区");drop(s);
         if(!ok)return fail(error?error:"创建校区失败");
         return list(false,id);
@@ -215,7 +246,14 @@ static J *execute(J *q){
         if(!cJSON_IsArray(ops)||!len(ops)||len(ops)>512){err="批量操作数量须为 1–512";goto done;}
         each(item,ops)if((err=mutate(s,item)))goto done;
     }else{
-        if((err=mutate(s,q)))goto done;
+        if(eq(op,"road_node")){
+            J *before=copy(get(s,"roads"));
+            err=mutate(s,q);
+            bool same=cJSON_Compare(before,get(s,"roads"),1);drop(before);
+            if(err)goto done;
+            if(same){add(r,"unchanged",cJSON_CreateTrue());goto done;}
+        }else if((err=mutate(s,q)))goto done;
+        if(eq(op,"campus_replace_geojson")&&(err=check_generated(s,q)))goto done;
         if(strstr(op,"_create")){
             const char *key=eq(op,"building_create")?"nextBuilding":eq(op,"road_create")?"nextRoad":"nextDecor";
             add(r,"id",number(num(s,key)-1));

@@ -78,7 +78,7 @@ static const char *building_change(J *s,J *q,const char *op){
     }else if(!eq(op,"building_update")&&!eq(op,"building_move")&&!eq(op,"building_rotate")&&
        !eq(op,"building_resize")&&!eq(op,"building_set_material")&&!eq(op,"building_set_entrance")&&!eq(op,"building_import_model"))return "未知建筑操作";
     double oldE=num(b,"east"),oldN=num(b,"north");
-    fields(b,q," name category alias east north width depth height yaw color entrance asset format footprint ");
+    fields(b,q," name category alias east north width depth height yaw color entrance asset format footprint facade ");
     if(get(q,"de"))put(b,"east",number(oldE+num(q,"de")));
     if(get(q,"dn"))put(b,"north",number(oldN+num(q,"dn")));
     double e=num(b,"east"),n=num(b,"north");
@@ -90,6 +90,15 @@ static const char *building_change(J *s,J *q,const char *op){
     J *v;each(v,arr)if(v!=b){
         if(eq(str(v,"name"),str(b,"name"))||eq(str(v,"alias"),str(b,"name"))||
            (*str(b,"alias")&&(eq(str(v,"name"),str(b,"alias"))||eq(str(v,"alias"),str(b,"alias")))))return "建筑名称或别名重复";
+    }
+    J *fac=get(b,"facade");
+    if(fac){
+        const char *style=str(fac,"style"),*source=str(fac,"source");
+        if(!cJSON_IsObject(fac)||!between(fac,"floors",1,40)||floor(num(fac,"floors"))!=num(fac,"floors")||
+           !between(fac,"pitch",1.5,10)||!color(str(fac,"trim"))||!color(str(fac,"glass"))||
+           !(eq(style,"piers")||eq(style,"ribbon")||eq(style,"regular"))||
+           strncmp(source,"https://",8)||strlen(source)>1024||strpbrk(source,"\r\n\t"))
+            return "照片立面参数无效";
     }
     if(get(b,"asset")){
         if(!between(b,"asset",1,2147483647)||(!eq(str(b,"format"),"glb")&&!eq(str(b,"format"),"obj")))return "模型参数无效";
@@ -146,9 +155,23 @@ static const char *road_change(J *s,J *q,const char *op){
     if(get(q,"a")||get(q,"b")||get(q,"snap")||eq(op,"road_snap"))put(r,"meters",number(d));
     return NULL;
 }
+#include "gis.inc"
 const char *mutate(J *s,J *q){
     const char *op=str(q,"op");
+    if(eq(op,"campus_import_geojson"))return import_geojson(s,get(q,"data"));
+    if(eq(op,"road_node"))return node_roads(s,false);
+    if(eq(op,"campus_replace_geojson")){
+        put(s,"buildings",array());put(s,"roads",array());put(s,"decor",array());
+        put(s,"nextBuilding",number(1));put(s,"nextRoad",number(1));put(s,"nextDecor",number(1));
+        cJSON_DeleteItemFromObjectCaseSensitive(s,"editedRoads");
+        const char *err=campus_change(s,q);
+        return err?err:import_geojson(s,get(q,"data"));
+    }
     if(eq(op,"campus_create")&&get(s,"name"))return "不能嵌套创建校区";
+    if(eq(op,"campus_create")&&get(q,"data")){
+        const char *err=campus_change(s,q);
+        return err?err:import_geojson(s,get(q,"data"));
+    }
     if(eq(op,"campus_create")||eq(op,"campus_update")||eq(op,"campus_set_boundary"))return campus_change(s,q);
     if(!strncmp(op,"building_",9))return building_change(s,q,op);
     if(!strncmp(op,"road_",5))return road_change(s,q,op);

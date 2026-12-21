@@ -6,8 +6,8 @@
 #ifdef STUDIO
 void catalog(Campus *);
 #endif
-static const char *commands[]={"/route","/search","/add","/buildings","/rename","/map","/web","/manage","/tour","/help","/campus","/new","/edit","/begin","/preview","/diff","/commit","/cancel","/undo","/redo","/history","/restore","/move","/road","/check","/rpc","/attach","/exit"};
-static const char *hints[]={"起点 终点 [astar]","地点或道路","[模型路径]  预览并放置","自建建筑列表","编号 新名称","字符地图","打开三维地图","地点别名","校园导览","命令说明","校区 ID","ID 名称 经度 纬度","地图编辑器","创建草稿","预览","修改清单","提交","放弃草稿","撤销","重做","历史","版本号","ID 东移 北移","名称 e1 n1 e2 n2","路网检查","JSON 操作","草稿码","退出"};
+static const char *commands[]={"/route","/search","/add","/buildings","/rename","/map","/web","/manage","/tour","/help","/campus","/new","/edit","/begin","/preview","/diff","/commit","/cancel","/undo","/redo","/history","/restore","/move","/road","/check","/rpc","/attach","/import","/node","/generate","/ai","/api","/api status","/api test","/exit"};
+static const char *hints[]={"起点 终点 [astar]","地点或道路","[模型路径]  预览并放置","自建建筑列表","编号 新名称","字符地图","打开三维地图","地点别名","校园导览","命令说明","校区 ID","ID 名称 经度 纬度","地图编辑器","创建草稿","预览","修改清单","提交","放弃草稿","撤销","重做","历史","版本号","ID 东移 北移","名称 e1 n1 e2 n2","路网检查","JSON 操作","草稿码","GeoJSON 路径（空校区）","按交点拆分道路","学校校区名 → 自动生成","指令 → 新草稿","配置模型","查看模型","测试连接","退出"};
 static wchar_t history[20][256];
 static int saved;
 static int candidates(Campus *c,const char *line,const char **options,const char **tips){

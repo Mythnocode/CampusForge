@@ -7,13 +7,16 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.5",
     "@modelcontextprotocol/sdk": "^1.25.0",
+    "pbf": "^4.0.2",
     "playwright-core": "^1.56.1",
+    "polygon-clipping": "^0.15.7",
     "zod": "^3.25.76",
     "zod-to-json-schema": "3.25.2"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
   }
 }

@@ -7,7 +7,7 @@ J *call(J *q){
     static HINTERNET session,conn;
     if(!session){
         session=WinHttpOpen(L"CampusForge/3",WINHTTP_ACCESS_TYPE_NO_PROXY,NULL,NULL,0);
-        WinHttpSetTimeouts(session,2000,2000,5000,10000);
+        WinHttpSetTimeouts(session,2000,2000,5000,90000);
         conn=WinHttpConnect(session,L"127.0.0.1",PORT,0);
     }
     HINTERNET req=WinHttpOpenRequest(conn,L"POST",L"/rpc",NULL,NULL,NULL,0);

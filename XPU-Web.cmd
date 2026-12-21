@@ -1,4 +1,6 @@
 @echo off
-cd /d "%~dp0"
+setlocal
+cd /d "%~dp0" || exit /b 1
+call runtime.cmd || echo Optional generator runtime unavailable. Extract the entire ZIP first.
 build\studio.exe --web
 if errorlevel 1 pause

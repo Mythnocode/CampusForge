@@ -13,7 +13,7 @@ target_include_directories(studio_core PUBLIC studio)
 target_link_libraries(studio_core PUBLIC campus dbengine)
 add_executable(studio cli/main.c cli/editor.c server/http.c cli/client.c)
 target_compile_definitions(studio PRIVATE STUDIO)
-target_link_libraries(studio studio_core ws2_32 winhttp shell32)
+target_link_libraries(studio studio_core ws2_32 winhttp shell32 crypt32)
 # Keep the legacy executable path pointing to the same service.
 add_custom_command(TARGET studio POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:studio> $<TARGET_FILE_DIR:studio>/xpu.exe)

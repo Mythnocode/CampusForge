@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "campus-forge": {
-      "command": "node",
-      "args": ["mcp/dist/server.js"]
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "XPU-MCP.cmd"]
     }
   }
 }

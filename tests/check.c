@@ -4,6 +4,7 @@
 static Campus c;
 int main(int argc,char **argv){
     if(!load(&c,"data/campus.tsv"))return 1;
+    for(int i=1;i<=c.places;i++)if(!*c.place[i].description)return 7;
     FILE *ref=argc>1?fopen(argv[1],"r"):NULL;
     if(argc>1&&!ref)return 2;
     Route d,a;

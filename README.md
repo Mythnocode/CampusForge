@@ -4,6 +4,14 @@
 
 每次推送到 `main`，GitHub Actions 都会将根目录的独立版 `index.html` 和 Three.js 许可文件发布到 GitHub Pages。修改 `web/src` 或本地编辑器数据不会自动同步到独立版。金花校区、地图编辑和 AI 功能请使用下方 Windows 版。
 
+## 临潼校区导航演示
+
+搜索或点击地点查看简介。打开「路线」选择起终点，点击「查看路网与 Dijkstra 演示」。拖动平移，放大查看边权，点选路段查看估算长度。选择「单步」观察相邻顶点的距离更新，选择「结果」查看最短路径和顶点序列。
+
+演示使用原始临潼路网的 314 个顶点与 355 条无向边，44 个地点通过道路接入点参与计算。编辑后的道路和建筑位置不会改变演示。简介按场所用途编写，实际服务以学校公告为准。
+
+修改 `core/places.inc` 或 `web/src/demo.js` 后，在仓库根目录运行 `node scripts/demo.mjs --sync` 更新独立页面，再运行 `npm --prefix web run build` 更新本地网页。Pages 部署时自动执行同步步骤。
+
 ## Windows 快速启动
 
 [下载 Windows 版及源码](https://github.com/Mythnocode/CampusForge/archive/refs/heads/main.zip)，完整解压到可写目录，再双击下列文件。请保留全部文件及目录，包括 runtime.zip。

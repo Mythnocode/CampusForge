@@ -42,6 +42,17 @@ bool load(Campus *c,const char *path){
            !valid(p->name)||!valid(p->category)||
            (i<=c->places?(p->node<0||p->node>=c->count):p->node!=-1))goto fail;
     }
+    static const struct {const char *name,*text;} guide[]={
+#define PLACE(name,text) {name,text},
+#include "places.inc"
+#undef PLACE
+    };
+    for(int i=1;i<=c->total;i++){
+        Place *p=&c->place[i];
+        p->description="";
+        if(i<=c->places && i<=sizeof guide/sizeof guide[0] && !strcmp(p->name,guide[i-1].name))
+            p->description=guide[i-1].text;
+    }
     fclose(f);return true;
 fail:
     fclose(f);return false;

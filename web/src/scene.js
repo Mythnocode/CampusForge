@@ -1,3 +1,4 @@
+import {appendGuide,setupDemo} from 'virtual:campus-demo'
 import * as T from 'three'
 import {nextTick} from 'vue'
 import {makeTerrain,shapeGround,schoolParterre,terracePools,northSteps,samplePath} from './lintongTerrain'
@@ -6,6 +7,7 @@ import originalMap from '../../data/lintong.json'
 import {rpc,drawing,params} from './api'
 import {build,decoration,campusLandmark,fitModel} from './geometry'
 export function init(state,places,world){
+setupDemo()
 const project=drawing(world)
 const records=new Map(world.buildings.map(b=>[b.id,b]))
 const overrides=new Map()
@@ -703,6 +705,7 @@ function stop(){clearInterval(timer);timer=null;play.innerHTML='▶　漫游'}
 function resetMark(){for(let o of highlight){scene.remove(o);o.geometry.dispose();o.material.dispose()}highlight=[];cur=null;$('#detail').hidden=true}
 function select(a){resetMark();cur=a;if(!a)return
  let d=$('#detail');d.hidden=false;d.innerHTML='<button title="关闭" >×</button><span>'+(a.id?'NO. '+String(a.id).padStart(2,'0')+'　/　':'')+a.cat+'</span><strong>'+a.name+'</strong>'
+ appendGuide(d,a)
  d.firstElementChild.onclick=()=>{if(v.tree>.5)reset();else{stop();resetMark();draw()}}
  if(a.id){
   if(a.id===1&&!a.custom){

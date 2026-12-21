@@ -26,6 +26,7 @@ jobs:
           persist-credentials: false
       - name: Package standalone map
         run: |
+          node scripts/demo.mjs --sync
           mkdir site
           cp index.html vendor/Three-LICENSE.txt site/
       - uses: actions/upload-pages-artifact@v3

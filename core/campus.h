@@ -2,7 +2,7 @@
 #include <stdbool.h>
 enum { N=3072, E=1536, P=320 };
 typedef struct {double x,z;} Point;
-typedef struct {int node; char name[96],category[48];} Place;
+typedef struct {int node; char name[96],category[48]; const char *description;} Place;
 typedef struct {int to,next; double cost; char name[96];} Edge;
 typedef struct {
     int count,roads,places,total,head[N];

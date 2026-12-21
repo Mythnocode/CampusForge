@@ -1,5 +1,9 @@
 # CampusForge
 
+[在线浏览临潼校区三维地图](https://mythnocode.github.io/CampusForge/) · 支持地点搜索和步行路线规划。
+
+每次推送到 `main`，GitHub Actions 都会将根目录的独立版 `index.html` 和 Three.js 许可文件发布到 GitHub Pages。修改 `web/src` 或本地编辑器数据不会自动同步到独立版。金花校区、地图编辑和 AI 功能请使用下方 Windows 版。
+
 ## Windows 快速启动
 
 [下载 Windows 版及源码](https://github.com/Mythnocode/CampusForge/archive/refs/heads/main.zip)，完整解压到可写目录，再双击下列文件。请保留全部文件及目录，包括 runtime.zip。

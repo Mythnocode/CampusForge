@@ -1,4 +1,5 @@
 <script setup>
+import ModelConfig from './ModelConfig.vue'
 import {ref,computed,watch,onMounted,nextTick} from 'vue'
 import {rpc,upload,params,campus,page,draft,useDraft,observe} from './api'
 import {isHall,photoStyle} from './facades'
@@ -189,17 +190,6 @@ async function generate(){
  finally{pending.value=false}
 }
 const instruction=ref(''),photo=ref(),proposal=ref(),pending=ref(false)
-const config=ref({}),secret=ref(''),erase=ref(false),apiNote=ref('')
-async function saveModel(test){
- pending.value=true;apiNote.value='正在保存…';proposal.value=null
- try{
-  config.value=await rpc('ai_save',{url:config.value.url.trim(),model:config.value.model.trim(),key:secret.value.trim(),clear:erase.value})
-  secret.value='';erase.value=false
-  apiNote.value=test?'已保存，正在测试…':'已保存'
-  if(test)apiNote.value=(await rpc('ai_test')).status
- }catch(e){apiNote.value=e.message}
- finally{pending.value=false}
-}
 async function propose(){
  pending.value=true;proposal.value=null;results.value='正在请求模型…'
  try{
@@ -233,10 +223,6 @@ const show=safe(async p=>{
  if(pending.value||!guard())return
  proposal.value=null;generated.value=null
  panel.value=p;results.value=''
- if(p==='AI 辅助建图'){
-  secret.value='';erase.value=false;apiNote.value=''
-  config.value=await rpc('ai_config')
- }
  if(p==='历史版本')historyRows.value=await rpc('history_list')
  if(p==='校区边界')newBoundary.value=JSON.stringify(state.value.boundary)
  if(p==='草稿变更')results.value=JSON.stringify(await rpc('edit_diff'),null,2)
@@ -303,6 +289,7 @@ onMounted(safe(async()=>{
   if(params.get('add')==='preview')await loadFile(await (await fetch('/api/preview')).blob())
   history.replaceState(null,'',page(campus,true))
  }
+ if(params.has('ai')&&!session.value)await show('AI 辅助建图')
  if(params.has('from'))await navigate()
  if(params.has('az')||params.has('el')||params.has('zoom')||id)view.cameraView(+(params.get('az')??.45),+(params.get('el')??.94),id,+params.get('zoom'))
  if(params.has('capture'))view.clean(params.has('solo')?id:null)
@@ -315,6 +302,7 @@ onMounted(safe(async()=>{
 <main class="studio" :class="{capture:params.has('capture'),tour:!editing}">
  <nav>
   <b>CampusForge</b>
+  <button class="primary" @click="show('大模型 API')">大模型 API</button>
   <select aria-label="校区" :value="campus" @change="e=>{if(guard())location.href=page(e.target.value,editing)}">
     <option v-for="c in campuses" :value="c.id">{{c.name}}</option>
   </select>
@@ -421,20 +409,9 @@ onMounted(safe(async()=>{
    <button class="primary" :disabled="pending||!school.trim()" @click="generate">{{pending?'生成中…':'生成校园'}}</button>
    <a v-if="generated" :href="page(generated.campus,false)">打开{{generated.name}} →</a>
   </template>
+  <ModelConfig v-if="panel==='大模型 API'" expanded/>
   <template v-if="panel==='AI 辅助建图'">
-   <details class="model-config" :open="!config.model">
-    <summary>模型设置 · {{config.model||'未配置'}} · {{config.hasKey?'已有密钥':'无密钥'}}</summary>
-    <fieldset :disabled="pending">
-     <label>Chat Completions 完整地址<input type="url" v-model="config.url" placeholder="https://example.com/v1/chat/completions"></label>
-     <label>模型 ID<input v-model="config.model" placeholder="填写服务商提供的模型名"></label>
-     <label>API Key<input type="password" autocomplete="new-password" v-model="secret" :disabled="erase" placeholder="同地址留空保留，换地址需重填"></label>
-     <label><input type="checkbox" v-model="erase" @change="secret=''">清除密钥</label>
-     <small>当前 Windows 用户加密保存，三端共用。测试会发送一条短消息，可能计费。</small>
-     <button @click="saveModel(false)">保存配置</button>
-     <button @click="saveModel(true)">保存并测试</button>
-     <p role="status">{{apiNote}}</p>
-    </fieldset>
-   </details>
+   <ModelConfig @saved="proposal=null"/>
    <small>点击生成将把指令、建筑名称与位置尺寸、所选照片发送到已配置的模型。请核对推算的尺寸和位置。</small>
    <textarea v-model="instruction" :disabled="pending" @input="proposal=null" placeholder="例如，把图书馆向东移动 2 米"/>
    <label>参考照片（可选）<input type="file" ref="photo" accept="image/png,image/jpeg" :disabled="pending" @change="proposal=null"></label>

@@ -53,12 +53,3 @@ body:has(#search.expanded) .studio-link,body:has(#list:not([hidden])) .studio-li
 @media(max-width:700px){.studio{grid-template-columns:40% 60%;grid-template-rows:50px 1fr 34vh 50px}.studio canvas{grid-column:1/-1;grid-row:2}.studio section{grid-row:3}.studio .inspector{grid-column:2}.studio .tools{grid-row:4}.studio .tools span{font-size:11px}.studio-link{top:72px;left:14px}}
 
 .camera-only :is(header,aside,footer,#detail,#labels,#about,#help,.studio-link,#climate){display:none!important}
-
-.studio .model-config{margin:12px 0;padding:12px 14px;border-radius:10px;background:var(--soft)}
-.studio .model-config summary{cursor:pointer;color:var(--teal);font-weight:600;overflow-wrap:anywhere}
-.studio .model-config fieldset{border:0;padding:0;min-width:0;margin:0}
-.studio .model-config input:not([type=checkbox]){width:100%;min-width:0}
-.studio .model-config small{display:block;margin:10px 0;line-height:1.6}
-.studio .model-config button{background:white;margin-right:6px}
-.studio .model-config button:last-of-type{color:white;background:var(--teal)}
-.studio .model-config p:empty{display:none}

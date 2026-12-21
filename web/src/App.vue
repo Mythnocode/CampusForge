@@ -1,5 +1,8 @@
 <script setup>
 import {reactive,onMounted,shallowRef,shallowReactive} from 'vue'
+import ModelConfig from './ModelConfig.vue'
+const apiDialog=shallowRef(),settingsOpen=shallowRef(false)
+function openSettings(){settingsOpen.value=true;apiDialog.value.showModal()}
 import Planner from './Planner.vue'
 import {init} from './scene'
 import {rpc,page,observe,draft,params} from './api'
@@ -10,6 +13,7 @@ const scene=shallowRef()
 onMounted(()=>{
  if(params.has('capture'))document.body.classList.add('camera-only')
  scene.value=init(s,places,snapshot.state)
+ if(params.has('api'))openSettings()
  observe(async()=>{
   const v=await rpc('version')
   if(!draft&&v.revision!==snapshot.revision)location.reload()
@@ -50,5 +54,19 @@ onMounted(()=>{
 <footer class="panel"></footer>
 <button id="about">ⓘ　地图说明与来源　·　© OpenStreetMap 贡献者</button><div id="help">拖动旋转　/　右键平移　/　滚轮缩放</div>
 <dialog class="panel"><button @click="$event.target.parentNode.close()">✕</button><h2>关于这张校园地图</h2>依据<a href="https://www.xpu.edu.cn/xue_xiao_gai_kuang/xydt.htm" target="_blank">西安工程大学校园地图</a>描绘 43 处地点及道路，沿用校图编号。另按用户标注增加 44 号地标七星大道大树。原图南上北下，点指北针可转为北朝上。<p>根据 <a href="https://www.openstreetmap.org/way/272520394" target="_blank">OpenStreetMap 校界与道路</a>近似配准。楼高、立面、绿化和部分通道为示意。校图可能未反映近期变化，请以现场为准。</p>拖动旋转，右键或双指平移，滚轮或双指缩放。点击地图或搜索框查看地点。<p>路线采用 Dijkstra 或 A* 算法，按双向步行路段的估算长度求最短路。起终点取地点附近的道路接入点，未计入楼内和接入点以外的距离。可点击地图上的建筑更改终点。配套 GeoJSON 使用 WGS84 近似坐标，线段交点已拆分，未核验出入口和通行权限。© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors · ODbL</a>。</p></dialog>
-<div class="studio-link panel"><a :href="page('jinhua',false)">金花校区</a><a :href="page('lintong',true)">编辑地图</a><a :href="page('lintong',true,{add:1})">＋ 建筑</a></div>
+<div class="studio-link panel"><a :href="page('jinhua',false)">金花校区</a><a :href="page('lintong',true)">编辑地图</a><a :href="page('lintong',true,{add:1})">＋ 建筑</a><button class="api-entry" @click="openSettings">大模型 API</button></div>
+<dialog class="api-dialog" ref="apiDialog" @close="settingsOpen=false" @keydown.stop aria-label="大模型 API">
+ <button class="api-close" aria-label="关闭" @click="apiDialog.close()">✕</button>
+ <strong>大模型 API</strong>
+ <ModelConfig v-if="settingsOpen" expanded/>
+ <a v-if="!draft" :href="page('lintong',true,{ai:1})">打开 AI 辅助建图 →</a>
+</dialog>
 </template>
+<style scoped>
+.studio-link .api-entry{color:#176e68;padding:0 12px;border-left:1px solid #cbd6d6;font-weight:700}
+dialog.api-dialog{box-sizing:border-box;width:min(480px,94vw);max-height:88vh;background:#fffdf6;color:#29425b;border:none;border-radius:18px;padding:22px;text-align:left}
+.api-dialog::backdrop{background:#15263866}
+.api-dialog .api-close{float:right;position:static;width:auto;height:auto}
+.api-dialog a{font-size:14px;color:#176e68;font-weight:600}
+@media(max-width:540px){.studio-link{font-size:12px}.studio-link a,.studio-link .api-entry{padding:10px 6px}}
+</style>

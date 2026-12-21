@@ -45,10 +45,10 @@ onMounted(()=>{
 <summary><span id="condition"></span></summary>
 <section id="seasons"></section><section id="times"></section>
 <section><select id="weather" aria-label="天气类型"><option>落樱</option><option>细雨</option><option>落叶</option><option>飘雪</option><option>晴朗</option></select><label for="density">密度</label><input id="density" aria-label="天气密度" type="range" min="0" max="100" value="28"><output id="pct">28%</output></section>
-<button id="shore">≈　水岸观景</button></details>
+<button id="shore">↗　北门台阶</button></details>
 <div id="detail" class="panel" hidden></div>
 <footer class="panel"></footer>
 <button id="about">ⓘ　地图说明与来源　·　© OpenStreetMap 贡献者</button><div id="help">拖动旋转　/　右键平移　/　滚轮缩放</div>
 <dialog class="panel"><button @click="$event.target.parentNode.close()">✕</button><h2>关于这张校园地图</h2>依据<a href="https://www.xpu.edu.cn/xue_xiao_gai_kuang/xydt.htm" target="_blank">西安工程大学校园地图</a>描绘 43 处地点及道路，沿用校图编号。另按用户标注增加 44 号地标七星大道大树。原图南上北下，点指北针可转为北朝上。<p>根据 <a href="https://www.openstreetmap.org/way/272520394" target="_blank">OpenStreetMap 校界与道路</a>近似配准。楼高、立面、绿化和部分通道为示意。校图可能未反映近期变化，请以现场为准。</p>拖动旋转，右键或双指平移，滚轮或双指缩放。点击地图或搜索框查看地点。<p>路线采用 Dijkstra 或 A* 算法，按双向步行路段的估算长度求最短路。起终点取地点附近的道路接入点，未计入楼内和接入点以外的距离。可点击地图上的建筑更改终点。配套 GeoJSON 使用 WGS84 近似坐标，线段交点已拆分，未核验出入口和通行权限。© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors · ODbL</a>。</p></dialog>
-<div class="studio-link panel"><a :href="page('lintong',true)">编辑地图</a><a :href="page('lintong',true,{add:1})">＋ 建筑</a></div>
+<div class="studio-link panel"><a :href="page('jinhua',false)">金花校区</a><a :href="page('lintong',true)">编辑地图</a><a :href="page('lintong',true,{add:1})">＋ 建筑</a></div>
 </template>

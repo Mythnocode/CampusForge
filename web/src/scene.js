@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {nextTick} from 'vue'
+import {makeTerrain,shapeGround,schoolParterre,terracePools,northSteps,samplePath} from './lintongTerrain'
 import D from './map.json'
 import originalMap from '../../data/lintong.json'
 import {rpc,drawing,params} from './api'
-import {build,decoration} from './geometry'
+import {build,decoration,campusLandmark,fitModel} from './geometry'
 export function init(state,places,world){
 const project=drawing(world)
 const records=new Map(world.buildings.map(b=>[b.id,b]))
@@ -11,7 +12,7 @@ const overrides=new Map()
 const hidden=new Set()
 for(const b of originalMap.buildings){
  const updated=records.get(b.id)
- if(!updated||updated.asset){hidden.add(b.id);continue}
+ if(!updated||updated.asset||updated.facade){hidden.add(b.id);continue}
  if(['east','north','width','depth','height','yaw','color'].some(k=>b[k]!==updated[k]&&!(Math.abs(b[k]-updated[k])<1e-7))||
     JSON.stringify(b.footprint)!==JSON.stringify(updated.footprint))overrides.set(b.id,updated)
 }
@@ -45,6 +46,7 @@ function geometry(a){
  }))
 }
 const $=s=>document.querySelector(s),sites=D.sites,roads=D.roads
+const heightAt=makeTerrain(sites,geometry)
 let cam;const scene=new T.Scene,portrait=new T.PerspectiveCamera(42,1,.4,3200),atlas=new T.OrthographicCamera(-1,1,1,-1,1,5000),renderer=new T.WebGLRenderer({canvas:$('canvas'),antialias:true,alpha:true});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 const sun=new T.DirectionalLight(0xffedcf,1.87),sky=new T.HemisphereLight(0xfff7ff,0xd4d4f4,2.13);
@@ -70,32 +72,23 @@ function fill(p,col){path(p);c.closePath();c.fillStyle=col;c.fill()}
 function line(p,w,col){path(p);c.strokeStyle=col;c.lineWidth=w;c.stroke()}
 function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
 function oval(x,y,w,h,col){c.beginPath();c.ellipse(x,y,w,h,0,0,7);c.fillStyle=col;c.fill()}
-const plinth=[solid(D.border,15,-16,mat(0x91abb5)),solid(D.border,2,-3,mat(0xf8e7c4))]
+solid(D.border,15,-16,mat(0x91abb5))
+solid(D.border,2,-3,mat(0xf8e7c4))
 fill(D.border,'#b5d98e');c.save();c.clip()
 for(let i=0;i<24000;i++)oval(rand()*940,rand()*1300,rand()*6,rand()*5,rand()>.5?'#a7cf8644':'#f0efaa44')
 rect(392,819,168,124,'#e6dec9');rect(429,940,100,310,'#e8dfc7');rect(143,714,100,146,'#dbd9c2');rect(140,861,120,48,'#eee4ce');rect(455,438,48,380,'#e0e0c5');rect(472,464,14,42,'#8cb152')
 c.lineJoin=c.lineCap='round'
-for(let k of [0,1])for(let r of roads)line(r.p,r.w+(k?0:3),k?r.w>=8?'#abaebf':'#f5edd9':'#f8efd9')
-c.setLineDash([3,5]);for(let r of roads)if(r.w>=10)line(r.p,.55,'#f6edd6');c.setLineDash([])
-for(let y of [977,1039,1081]){rect(457,y,44,y===977?52:y===1039?34:41,'#74d5e8');for(let i=0;i<65;i++)rect(457+rand()*39,y+rand()*(y===1039?33:39),4,.5,'#b8e9e9')}
-for(let [x,y] of [[468,990],[489,1016],[479,1055],[490,1098],[467,1112]])fill([[x-5,y],[x-1,y-1],[x,y-5],[x+1,y-1],[x+5,y],[x+1,y+1],[x,y+5],[x-1,y+1]],'#fffef3')
-function stadium(x,y,w,h){
- c.save();c.translate(x,y);c.scale(w/114,h/174)
- function ring(d,col){c.beginPath();c.roundRect(d,d,114-2*d,174-2*d,57-d);c.fillStyle=col;c.fill()}
- ring(-3,'#f6e9cd');ring(0,'#ea8b7d');for(let i=1;i<12;i+=1.8){ring(i,'#f6b294');ring(i+.42,'#dc7769')}ring(12,'#9cd78e')
- for(let i=0;i<12;i++)rect(20,34+8.8*i,74,8.8,i%2?'#78bf98':'#8acda2')
- c.strokeStyle='#f5f8df';c.lineWidth=.8;c.strokeRect(20,34,74,106);c.strokeRect(20,87,74,.1);c.strokeRect(37,34,40,17);c.strokeRect(37,123,40,17);c.beginPath();c.arc(57,87,10,0,7);c.stroke();c.restore()
+const pavedRoads=roads.filter(r=>r.name!=='七星大道北段')
+for(let k of [0,1])for(let r of pavedRoads)line(r.p,r.w+(k?0:3),k?r.w>=8?'#abaebf':'#f5edd9':'#f8efd9')
+c.setLineDash([3,5]);for(let r of pavedRoads)if(r.w>=10)line(r.p,.55,'#f6edd6');c.setLineDash([])
+// Retain the existing random sequence for the campus canopy.
+for(let i=0;i<390;i++)rand()
+for(const x of [442,501]){
+ rect(x,945,14,200,'#e7ddca')
+ for(let z=948;z<1144;z+=2)rect(x,z,14,.28,'#c8bdb2')
 }
-function paintStadium(id,...args){
- if(hidden.has(id))return
- const m=transforms.get(id)?.elements
- if(m){c.save();c.transform(m[0],m[2],m[8],m[10],m[12],m[14])}
- stadium(...args)
- if(m)c.restore()
-}
-paintStadium(30,168,505,115,175);paintStadium(35,548,279,111,154)
 for(let a of sites)if(!a.hidden)for(let p of geometry(a)){
- if(a.id>=31&&a.id<=33||a.id===36){let [x,y]=p[0],w=p[2][0]-x,h=p[2][1]-y;fill(p,a.id===33?'#d78056':'#4fa6ae');c.strokeStyle='white';c.lineWidth=.55;c.strokeRect(x+1,y+1,w-2,h-2);c.strokeRect(x+1,y+h/2,w-2,.1);if(a.id===36)for(let j=4;j<w;j+=4)c.strokeRect(x+j,y+1,.1,h-2)}
+ if([30,31,32,33,35,36].includes(a.id))fill(p,'#ded1b8')
  if(a.h&&a.id>3){c.lineWidth=5;c.strokeStyle='#dddbc4';path(p);c.closePath();c.stroke();fill(p,'#c4bca0')}
 }
 // North entrance court: stone paving, inset medallion and border.
@@ -104,7 +97,9 @@ for(let x=432;x<528;x+=2.4)rect(x,1159,.17,68,'#b6b1b2')
 for(let z=1160;z<1227;z+=2.4)rect(431,z,96,.17,'#b6b1b2')
 for(const [radius,tint] of [[15,'#98766a'],[14.5,'#d3b7a5'],[13.4,'#a17e72'],[13,'#e7d1bf'],[8,'#dcbca4']])oval(479.5,1181,radius,radius,tint)
 const pixels=c.getImageData(0,0,3000,4200).data,texture=new T.CanvasTexture(tile);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
-let ground=mesh(new T.PlaneGeometry(1000,1400),new T.MeshToonMaterial({gradientMap:ramp,map:texture,alphaTest:.45}),false);ground.rotation.x=-Math.PI/2;ground.position.set(500,0,700)
+let ground=mesh(new T.PlaneGeometry(1000,1400,250,350),new T.MeshToonMaterial({gradientMap:ramp,map:texture,alphaTest:.45}),false);ground.rotation.x=-Math.PI/2;ground.position.set(500,0,700)
+const rimMat=mat('#cfbda4');rimMat.side=T.DoubleSide
+mesh(shapeGround(ground,D.border,heightAt),rimMat,false)
 c.restore()
 const batches={},dummy=new T.Object3D,winMat=mat('#6495bb')
 let detailId=0
@@ -112,11 +107,29 @@ function inst(t,x,y,z,w,h,d,col,r=0){
  if(!hidden.has(detailId))(batches[t]??=[]).push([x,y,z,w,h,d,col,r,transforms.get(detailId)])
 }
 function box(...a){inst('box',...a)}
+// Keep the door and canopy visible without changing the campus planting seed.
+const dining=records.get(19)
+const diningDoor=dining&&!hidden.has(19)?project(dining.entrance):null
+const playingAreas=sites.filter(a=>!a.hidden&&[30,31,32,33,35,36].includes(a.id)).flatMap(a=>
+ geometry(a).map(r=>new T.Box2().setFromPoints(r.map(p=>new T.Vector2(...p))).expandByScalar(a.id===30||a.id===35?13:0)))
 for(let i=0;i<4700;i++){
  let x=140+rand()*750,z=272+rand()*1010,i0=(Math.floor(z*3)*3000+Math.floor(x*3))*4
  if((x>158&&x<294&&z>496&&z<689)||(x>538&&x<670&&z>270&&z<440))continue
  if(![-4,0,4].every(dx=>[-4,0,4].every(dz=>{let j=i0+12*(dx+dz*3000);return pixels[j+1]>pixels[j]+14&&pixels[j+2]<165&&pixels[j+3]>245&&pixels[j]>145})))continue
  let r=3.2+rand()*3.8,h=4+rand()*4
+ const treePoint=new T.Vector2(x,z)
+ const clearance=Math.min(...playingAreas.map(area=>area.distanceToPoint(treePoint)))
+ if(clearance<1.8){rand();rand();continue}
+ if(clearance<r*1.45){h*=clearance/(r*1.45);r=clearance/1.45}
+ if(diningDoor&&Math.hypot(x-diningDoor[0],z-diningDoor[1])<21){
+  r*=.33;h*=.28
+ }
+ // Keep the original random sequence outside the activity centre forecourt.
+ if(!hidden.has(14)&&!overrides.has(14)&&x>288&&x<354&&z>752&&z<792){
+  x=x<319?285+(x-288)*.19:350+(x-319)*.22
+  z=764+(z-752)*.65
+  h*=.64;r*=.63
+ }
  box(x,h/2,z,.95,h,.95,'#886644')
  canopy(x,h,z,r,rand()<.14)
 }
@@ -314,12 +327,40 @@ function northGate(hit){
  }
 }
 
-const hits=[]
+const hits=[],photoSites=new Set(),pitchSurfaces=[]
+const floodlights=mat('#fff2bc')
+const landmarkAzimuth={2:-1.31,3:-1.31,4:-.24,14:.32,15:1.25,30:-1.24,35:1.26,41:.31,42:.5,43:.5}
+function addLandmark(a,record){
+ const model=campusLandmark(record)
+ if(!model)return false
+ fitModel(model,record)
+ // The map transform includes shear, so keep it separate from the local TRS.
+ const group=new T.Group()
+ group.matrix.copy(frame);group.matrix.elements[13]+=heightAt(a.x,a.z);group.matrixAutoUpdate=false;group.add(model)
+ scene.add(group);group.updateMatrixWorld(true)
+ model.traverse(o=>{
+  if(!o.isMesh)return
+  if(o.userData.pitch) pitchSurfaces.push(o.material)
+  if(!o.material.map){
+   const prev=o.material
+   o.material=o.userData.floodlights?floodlights:o.userData.glass?winMat:mat(prev.color)
+   prev.dispose()
+  }
+  if(o.userData.outline){
+   const geo=o.geometry.clone().applyMatrix4(o.matrixWorld)
+   ink(geo,0);geo.dispose()
+  }
+  o.userData.a=a;hits.push(o)
+ })
+ photoSites.add(a.id)
+ return true
+}
 for(let a of sites){
  if(a.hidden)continue
  const b=overrides.get(a.id)
  if(b&&a.id!==1){a.p=geometry(a);if(a.h)a.h=b.height}
  let all=a.p.flat(),xs=all.map(p=>p[0]),zs=all.map(p=>p[1]);a.x=(Math.min(...xs)+Math.max(...xs))/2;a.z=(Math.min(...zs)+Math.max(...zs))/2
+ if(addLandmark(a,records.get(a.id)))continue
  for(let p of a.p){
  let h=a.h,id=a.id
  function hit(o){o.userData.a=a;hits.push(o)}
@@ -356,24 +397,15 @@ for(let a of sites){
  }
  }
 }
-detailId=15
-for(let j=0;j<19;j++){
- let u=j/18*Math.PI;box(151+j*4.6,18.6+Math.sin(u)*8,789,4.8,1.6+Math.sin(u)*16,124,j%3?'#dae1da':'#b1c6ca')
+if(!photoSites.has(5)){
+ detailId=5
+ for(let j=0;j<8;j++)box(290+j*6,22,959,3,1.8,10,'#a3bfca')
 }
-detailId=5
-for(let j=0;j<8;j++)box(290+j*6,22,959,3,1.8,10,'#a3bfca')
-detailId=4
-for(let i=0;i<3;i++)inst('dome',480,31+i*1.25,876,33-i*3,1.7,19-i*2,i===2?'#b1e3ef':'#f9f0dd')
-for(let i=-3;i<=3;i++)box(480+i*6,35.18,876,.65,.52,27*Math.sqrt(1-i*i/15),'#fff5dc')
-detailId=30
-for(let i=0;i<4;i++){box(161-i,3+i*1.6,594,2,6+i*3,123,'#eed9b9');for(const [z,len] of [[566.5,56],[623,37]])box(289+i,2+i,z,2,4+i*2,len,'#efdfc9')}
-// 骊风体育场看台中央入口
-box(291,14,590,14,1.8,105,'#adc9d0')
-box(295,14.95,600,12,.5,10,'#087f79')
-box(296,4,600,2,1,12,'#087f79')
-for(const z of [595,605])box(296,2,z,1,4,1,'#f9f0dc')
-detailId=35
-box(541,6,351,10,12,99,'#c3d7d7')
+if(!photoSites.has(4)){
+ detailId=4
+ for(let i=0;i<3;i++)inst('dome',480,31+i*1.25,876,33-i*3,1.7,19-i*2,i===2?'#b1e3ef':'#f9f0dd')
+ for(let i=-3;i<=3;i++)box(480+i*6,35.18,876,.65,.52,27*Math.sqrt(1-i*i/15),'#fff5dc')
+}
 detailId=0
 
 // Photo-based evergreen on the central pedestrian strip. Separate seed keeps all other trees fixed.
@@ -590,9 +622,13 @@ if(overrides.has(44)){
  landmark.h=b.height
 }
 
+for(const o of scene.children.slice(treeStart))o.position.y+=heightAt(landmark.x,landmark.z)
+northSteps(box,inst)
+const poolLighting=terracePools(scene,box,inst,heightAt)
+scene.add(schoolParterre())
 let trees;for(let [k,b] of Object.entries(batches)){
  let o=new T.InstancedMesh(k==='leaf'||k==='dome'?new T.IcosahedronGeometry(1,1):k==='gem'?new T.OctahedronGeometry(1):new T.BoxGeometry,k==='glass'?winMat:mat(0xffffff),b.length)
- b.forEach(([x,y,z,w,h,d,color,r,tx],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.y=r;dummy.updateMatrix();if(tx)dummy.matrix.premultiply(tx);o.setMatrixAt(i,dummy.matrix);o.setColorAt(i,new T.Color(color))})
+ b.forEach(([x,y,z,w,h,d,color,r,tx],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.y=r;dummy.updateMatrix();if(tx)dummy.matrix.premultiply(tx);const e=dummy.matrix.elements;e[13]+=heightAt(e[12],e[14]);o.setMatrixAt(i,dummy.matrix);o.setColorAt(i,new T.Color(color))})
  o.castShadow=k!=='glass';o.receiveShadow=true;scene.add(o)
  if(k==='leaf'){trees=o;
   const rim=new T.MeshBasicMaterial({color:0x465574,side:T.BackSide})
@@ -614,7 +650,7 @@ let v=home(),scale
 function btn(parent,name,fn,icon){let e=document.createElement('button');e.title=name;e.innerHTML=icon?'<svg viewBox="0 0 24 24"><path d="'+icon+'"/></svg>':name;e.onclick=fn;parent.append(e);return e}
 for(let a of items)a.el=btn($('#labels'),a.name,()=>focusItem(a))
 function draw(){
- if(!scenic&&(+density.value===0||weather.selectedIndex===4))ctx.clearRect(0,0,fx.width,fx.height)
+ if(+density.value===0||weather.selectedIndex===4)ctx.clearRect(0,0,fx.width,fx.height)
  if($('#gateView'))$('#gateView').textContent=Math.cos(v.az)<0?'校外视角':'校内视角'
  tag.classList.toggle("on",scenic||!markers)
  $('#shore').classList.toggle('on',scenic)
@@ -627,21 +663,21 @@ function draw(){
  cam.left=-w/scale/2;cam.right=-cam.left;cam.top=h/scale/2;cam.bottom=-cam.top
  let {x,z,az,el}=v
  const treeView=v.tree||0
- const targetY=gate*(7.5+3.4*treeView),dist=cam===atlas?2000:Math.min(2200,Math.max(27,53/Math.max(gate,.01)*gateZoom()/v.k))
+ const targetY=heightAt(x,z)+gate*(7.5+3.4*treeView),dist=cam===atlas?2000:Math.min(2200,Math.max(27,53/Math.max(gate,.01)*gateZoom()/v.k))
  if(cam===portrait){if(treeView)scale*=1+treeView*(Math.min(2.4,Math.min(w/34,h/34)/(Math.min(w/(small?1070:1340),h/(small?1380:1025))*gateZoom()))-1);cam.aspect=w/h;cam.fov=2*Math.atan(h/(2*scale*dist))*180/Math.PI}
  cam.position.set(x+dist*Math.sin(az)*Math.cos(el),targetY+dist*Math.sin(el),z+dist*Math.cos(az)*Math.cos(el))
  cam.lookAt(x,targetY,z);cam.updateProjectionMatrix()
  // Keep the whole street in the gate scene as the camera rotates or tilts.
  street.visible=cam===portrait&&!treeView
  scene.fog=gate>.45?new T.Fog(night?0x494968:period===1?0xf9c2ac:0xd5eaf4,dist+24,dist+415/gate):null
- mirrorPass();renderer.render(scene,cam)
+ renderer.render(scene,cam)
  $('#compass b').style.transform='rotate('+(Math.PI+az)+'rad)'
  let used=[]
  for(let a of items)a.el.hidden=true
  if(route){paintPath();return}
  for(let a of new Set([cur,...main.map(i=>sites[i-1]),...items])){
  if(gate>.52||!a||a.hidden||a!==cur&&(scenic||!markers||v.k<1.42&&!main.slice(0,small?6:13).includes(a.id)||a.paths&&v.k<1.7))continue
- let p=new T.Vector3(a.x,a.h+3,a.z).project(cam),x=(1+p.x)*w/2,y=(1-p.y)*h/2-11,b=a.name.length*6.5+11
+ let p=new T.Vector3(a.x,heightAt(a.x,a.z)+a.h+3,a.z).project(cam),x=(1+p.x)*w/2,y=(1-p.y)*h/2-11,b=a.name.length*6.5+11
  if(x<b||x>w-b||y<32||y>h-12||a!==cur&&(used.some(([l,t,r])=>Math.abs(t-y)<36&&Math.abs(l-x)<r+b+6)||x<98+b&&y<99||climate.open&&x>w-362-b&&y<440||x>w-100-b&&y<480||y>h-95))continue
  used.push([x,y,b]);a.el.hidden=false;a.el.className=a===cur?'sel':[1,4].includes(a.id)?'key':'';Object.assign(a.el.style,{left:x+'px',top:y+'px'})
  }
@@ -651,7 +687,7 @@ function resize(){
  const compact=innerWidth<700
  if(wasCompact!==compact){
   if(!cur&&!scenic&&v.k===1)Object.assign(v,home())
-  if(scenic)v.k=compact?6:8.05
+  if(scenic)v.k=compact?5:7
   if(compact)climate.open=false
   wasCompact=compact
  }
@@ -673,12 +709,13 @@ function select(a){resetMark();cur=a;if(!a)return
    const switchSide=btn(d,'校内视角',()=>{const outside=Math.cos(v.az)<0;plan=false;flat.innerHTML='2D';fly({gate:1,x:a.x,z:a.z,k:gateZoom(),az:outside?-.205:Math.PI+.09,el:.041})})
    switchSide.id='gateView';switchSide.className='point'
   }
+  if([3,18,29,34,37,38,39,40,41,42,43].includes(a.id)&&!a.custom)d.querySelector('span').textContent+=' · 外观示意'
   if(a===landmark)d.querySelector('span').textContent='七星大道南段　/　地标'
   if(a.id===30)d.querySelector('strong').textContent+=' · 看台入口'
   for(const [name,first] of [['设为起点',true],['设为终点',false]])btn(d,name,()=>usePoint(a,first)).className='point'
  }
- if(a.id===1||a===landmark||a.custom)return
- if(a.paths)for(let ps of a.paths){let o=mesh(new T.TubeGeometry(new T.CatmullRomCurve3(ps.map(([x,z])=>new T.Vector3(x,2,z))),32,3,6),new T.MeshBasicMaterial({color:0xff693a}),false);highlight.push(o)}
+ if(a.id===1||a===landmark||a.custom||photoSites.has(a.id))return
+ if(a.paths)for(let ps of a.paths){let o=mesh(new T.TubeGeometry(new T.CatmullRomCurve3(samplePath(ps).map(([x,z])=>new T.Vector3(x,heightAt(x,z)+2,z))),Math.max(32,ps.length*4),3,6),new T.MeshBasicMaterial({color:0xff693a}),false);highlight.push(o)}
  else for(let p of a.p){let o=solid(p,.3,a.h+(a.id<4?2.2:a.h?1.5:.3),new T.MeshBasicMaterial({color:0xff9d91,transparent:true,opacity:.67}));o.castShadow=false;highlight.push(o)}
 }
 function closeList(){
@@ -707,6 +744,15 @@ function focusItem(a,auto=false){if(!a||a.hidden)return;clearWalk();scenic=false
   const k=gateZoom()
   fly({gate:1,x:a.x,z:a.z,k,az:-.205,el:.041},auto?1550:970);return
  }
+ if(photoSites.has(a.id)&&!plan){
+  const b=records.get(a.id)
+  const close=[2,3,42,43].includes(a.id)
+  const k=Math.min(close?22:a.id===4?9:a.id===15?8:10,Math.max(4.5,innerWidth/innerHeight*(close?16:6)),
+   900/Math.max(b.depth,b.width))
+  const [x,z]=project(b.entrance)
+  const az=landmarkAzimuth[a.id]??(a.id>=13?Math.atan2(x-a.x,z-a.z)+.28:.57)
+  fly({x:a.x,z:a.z,k,az,el:a.id===4?.33:a.id>=30&&a.id<=36?.74:.43},auto?1550:780);return
+ }
  fly({x:a.x,z:a.z,k:a.paths?1.8:a.id===41?2.35:3.35,az:auto?v.az+.55:v.az,el:plan?1.569:.8},auto?1550:780)}
 const q=$('#q'),list=$('#list')
 let searchVersion=0
@@ -732,7 +778,7 @@ let tools=$('#tools'),zoom=$('#zoom'),foot=$('footer')
 const flat=btn(tools,'俯视 / 立体',()=>{stop();plan=!plan;flat.innerHTML=plan?'3D':'2D';fly({el:plan?1.569:.81})});flat.innerHTML='2D'
 const light=btn(tools,'切换日景、夕阳与夜景',()=>{period=(period+1)%3;environment()},'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z')
 const tag=btn(tools,'地点标签',()=>{if(scenic){scenic=false;markers=true}else markers=!markers;tag.classList.toggle('on',!markers);draw()},'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0')
-function magnify(f){stop();cancelAnimationFrame(anim);v.k=Math.max(.54,Math.min(v.gate?24:10,v.k*f));draw()}
+function magnify(f){stop();cancelAnimationFrame(anim);v.k=Math.max(.54,Math.min(v.gate||[2,3,42,43].includes(cur?.id)?24:Math.max(10,v.k),v.k*f));draw()}
 btn(zoom,'放大',()=>magnify(1.3),'M5 12h14M12 5v14');btn(zoom,'缩小',()=>magnify(1/1.3),'M5 12h14')
 function reset(){clearWalk();scenic=false;stop();closeList();q.value='';resetMark();plan=false;flat.innerHTML='2D';fly(home())}
 btn(zoom,'回到全景',reset,'M3 9V4h5M16 4h5v5M3 15v5h5M16 20h5v-5M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0')
@@ -799,50 +845,11 @@ function foliage(){
  trees.instanceColor.needsUpdate=true
  grass.value.set([0xb2d98e,0x7fc485,0xdfbe78,0xe3effc][season])
 }
-// Render only the area around the pools from the virtual camera below the water.
-const reflection=new T.WebGLRenderTarget(768,768),mirror=new T.OrthographicCamera(-91,91,91,-91,1,4600)
-const uniforms={image:{value:reflection.texture},vp:{value:new T.Matrix4()},horizon:{value:new T.Color()},zenith:{value:new T.Color()},shine:{value:1},ripple:{value:0}}
-const water=new T.ShaderMaterial({uniforms,
- vertexShader:`uniform mat4 vp;varying vec3 world;varying vec2 reflected;
- void main(){vec4 p=modelMatrix*vec4(position,1.);world=p.xyz;reflected=(vp*p).xy*.5+.5;gl_Position=projectionMatrix*viewMatrix*p;}`,
- fragmentShader:`uniform sampler2D image;uniform vec3 horizon,zenith;uniform float shine,ripple;varying vec2 reflected;varying vec3 world;
- float noise(vec2 s){return fract(sin(dot(s,vec2(73.37,35.17)))*3373.83);}
- void main(){
- vec2 p=world.xz;float n=noise(floor(p*vec2(.33,2.5)));
- float wave=sin(p.x*.57+p.y*3.2)+sin(p.y*1.3+p.x*.18)+n;
- vec4 refl=texture2D(image,reflected+vec2(.00042,.00083)*wave*(1.+ripple));
- vec3 sky=mix(horizon,zenith,smoothstep(964.,1140.,p.y));
- float gleam=exp(-.014*pow(abs(p.x-480.-sin(p.y*.2)*2.),2.));
- sky+=shine*vec3(1.,.69,.31)*gleam*(.12+.58*step(.7,n));
- vec3 col=sky*(1.-.945*refl.a)+refl.rgb*.88;
- col+=vec3(.2,.16,.12)*step(.961,n)*(.12+shine)*(1.-.84*refl.a);
- if(ripple>0.){vec2 grid=fract(p/5.)-.5;float ring=abs(length(grid)-.29);col+=vec3(.3)*ripple*step(.87,noise(floor(p/5.)))*(1.-smoothstep(.01,.04,ring));}
- gl_FragColor=vec4(col,1.);
- #include <colorspace_fragment>
- }`})
-const pools=[977,1039,1081].map(z=>{let h=z===977?52:z===1039?34:41,o=mesh(new T.PlaneGeometry(44,h),water,false);o.rotation.x=-Math.PI/2;o.position.set(479,.23,z+h/2);return o})
-let lastView=''
-function mirrorPass(){
- if(v.gate>.01){lastView="";uniforms.image.value=null;return}
- uniforms.image.value=reflection.texture
- let key=[v.az,v.el,period,season,cur?.name].join(':')
- if(key===lastView)return
- lastView=key
- let center=new T.Vector3(479,.23,1050)
- mirror.position.copy(cam.position).sub(new T.Vector3(v.x,0,v.z));mirror.position.y*=-1;mirror.position.add(center);mirror.lookAt(center);mirror.updateMatrixWorld()
- uniforms.vp.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
- const hidden=[ground,...plinth,...pools,outlines]
- hidden.forEach(o=>o.visible=false)
- const shadow=renderer.shadowMap.needsUpdate
- renderer.setRenderTarget(reflection);renderer.render(scene,mirror);renderer.setRenderTarget(null)
- hidden.forEach(o=>o.visible=true);renderer.shadowMap.needsUpdate=shadow
-}
 function updateWeather(){
  let kind=weather.selectedIndex,d=kind===4?0:Number(density.value)
  density.disabled=kind===4
  $('#pct').textContent=d+'%'
  $('#condition').textContent=moods[season]+'日　·　'+times[period]+'　/　'+(d?weather.value:'晴朗')
- uniforms.ripple.value=kind===1?d/100:0
  const cloud=kind===1||kind===3?d/100:0
  sun.intensity=[1.87,3.18,.48][period]*(1-.58*cloud)
  $('#sky').style.opacity=(night?.22:.68)+cloud*.3
@@ -850,6 +857,7 @@ function updateWeather(){
  paint(performance.now())
 }
 function environment(){
+ poolLighting(period)
  night=period===2
  document.body.classList.toggle('dark',night);document.body.classList.toggle('dusk',period===1)
  light.classList.toggle('on',night)
@@ -859,31 +867,23 @@ function environment(){
  sky.intensity=[2.13,1.64,.82][period];sky.color.set([0xfff7ff,0xfedbfc,0x819cfa][period])
  sky.groundColor.set([0xd4d4f4,0xc5b2ec,0xa6b3ef][period])
  gateSurface?.emissive.set(night?0x121931:0x44454c)
+ floodlights.emissive.set(night?0xffedbc:0)
+ for(const pitch of pitchSurfaces){
+  pitch.emissiveMap=pitch.map
+  pitch.emissive.setScalar(night?.48:0)
+ }
  gateBulbs.color.set(night?0xffcc73:0xfff4ce);winMat.emissive.set([0,0x74421f,0xffd895][period])
- uniforms.horizon.value.set([0xbde9fe,0xffc78c,0x716ba8][period]);uniforms.zenith.value.set([0x69bbdb,0x938fc2,0x253866][period]);uniforms.shine.value=[.25,1,.05][period]
  pen.color.set([0x343856,0x57334a,0x262744][period])
- foliage();renderer.shadowMap.needsUpdate=true;lastView='';updateWeather();draw()
+ foliage();renderer.shadowMap.needsUpdate=true;updateWeather();draw()
 }
-weather.onchange=density.oninput=()=>{updateWeather();lastView='';draw()}
-$('#shore').onclick=()=>{stop();resetMark();closeList();plan=false;flat.innerHTML='2D';scenic=true;climate.open=false;fly({x:473,z:997,k:innerWidth<700?6:8.05,az:.038,el:.177},1200)}
+weather.onchange=density.oninput=()=>{updateWeather();draw()}
+const stepsView=()=>({x:479,z:1050,k:innerWidth<700?5:7,az:.038,el:.285})
+$('#shore').onclick=()=>{stop();resetMark();closeList();plan=false;flat.innerHTML='2D';scenic=true;climate.open=false;fly(stepsView(),1200)}
 const particles=Array.from({length:480},()=>[rand(),rand(),rand(),rand()])
 let last=0
 function paint(ms){
  const w=fx.width,h=fx.height,t=ms*.001,kind=weather.selectedIndex,d=+density.value/100
  ctx.clearRect(0,0,w,h)
- if(ready&&scenic&&v.el<.45&&v.k>4&&Math.abs(v.az)<.32&&period!==2){
-  const p=new T.Vector3()
-  for(let j=0;j<62;j++){
-   const [a,b,r]=particles[j],phase=Math.sin(t*(1.4+b)+r*61)
-   if(phase<.52)continue
-   p.set(479+(a-.5)*24,.3,(j%2?1042:1084)+b*34).project(cam)
-   const x=(1+p.x)*w/2,y=(1-p.y)*h/2,s=Math.min(scale,9)*(.55+r)
-   ctx.globalAlpha=(phase-.52)*1.85;ctx.fillStyle='#fff8d9'
-   ctx.fillRect(x-s,y,s*2,1.2)
-   if(j%4===0&&phase>.83){ctx.fillRect(x,y-s*.57,1,s*1.14)}
-  }
-  ctx.globalAlpha=1
- }
  if(kind===4||d===0)return
  const count=Math.min(480,Math.round(d*[142,470,145,365][kind]*Math.min(1.18,w/1250)))
  if(kind===1||kind===3){ctx.fillStyle='rgba(150,166,203,'+d*.22+')';ctx.fillRect(0,0,w,h)}
@@ -898,14 +898,14 @@ function paint(ms){
  }
  ctx.globalAlpha=1
 }
-function animate(ms){if(ms-last>33&&(scenic||weather.selectedIndex!==4&&+density.value)){last=ms;paint(ms)}requestAnimationFrame(animate)}
+function animate(ms){if(ms-last>33&&(weather.selectedIndex!==4&&+density.value)){last=ms;paint(ms)}requestAnimationFrame(animate)}
 const planner=$('#planner'),layer=$('#pathLayer'),origin=$('#origin'),destination=$('#destination')
 let route=null,nodes=[],version=0
 layer.style.display='none'
 function paintPath(){
  if(!route)return
  const pts=nodes.map(point=>{
-  const [x,z]=point,p=new T.Vector3(x,.65,z).project(cam)
+  const [x,z]=point,p=new T.Vector3(x,heightAt(x,z)+.65,z).project(cam)
   return [((1+p.x)*innerWidth/2).toFixed(2),((1-p.y)*innerHeight/2).toFixed(2)]
  })
  const shape='M'+pts.join(' L')
@@ -950,7 +950,7 @@ async function planWalk(){
   const data=await rpc('route_plan',{from:state.origin,to:state.destination,algo:state.algorithm})
   if(request!==version)return
   state.route=route=data
-  nodes=data.path.map(project)
+  nodes=samplePath(data.path.map(project))
   state.message=data.meters===0?'同一接入点 · 0 米':'约 '+Math.round(data.meters)+' 米　·　步行约 '+Math.ceil(data.meters/72)+' 分钟'
   layer.style.display='block'
   await nextTick()
@@ -970,30 +970,33 @@ $('#directions').open=innerHeight>740&&innerWidth>700
 const env=world.environment
 season=env.season??season;period=env.period??period
 weather.selectedIndex=env.weather??weather.selectedIndex;density.value=env.density??density.value
-let ready=false;environment();ready=true;requestAnimationFrame(animate)
+environment();requestAnimationFrame(animate)
 resize()
 
 async function populate(){
  for(const b of world.buildings){
-  if(b.base&&!b.asset)continue
+  if(b.base&&!b.asset&&!b.facade)continue
   const [x,z]=project([b.east,b.north])
   const a={...b,cat:b.category,custom:true,x,z,h:b.height}
   sites[b.id-1]=a;items.push(a)
   a.el=btn($('#labels'),a.name,()=>focusItem(a))
   let o;try{o=await build(b)}catch{console.warn(b.name+' 模型不可用');o=await build({...b,asset:null})}
-  o.applyMatrix4(frame)
+  o.applyMatrix4(frame);o.position.y+=heightAt(x,z)
   o.traverse(m=>{if(m.isMesh){m.userData.a=a;hits.push(m)}})
   scene.add(o)
  }
  for(const d of world.decor){
-  const o=decoration(d);o.applyMatrix4(frame);scene.add(o)
+  const o=decoration(d);o.applyMatrix4(frame);o.position.y+=heightAt(o.position.x,o.position.z);scene.add(o)
  }
- if(world.decor.length||world.buildings.some(b=>!b.base||b.asset)){
+ if(world.decor.length||world.buildings.some(b=>!b.base||b.asset||b.facade)){
    renderer.shadowMap.needsUpdate=true;draw()
  }
  readyRoute()
  const focus=sites[Number(params.get('focus'))-1]
  if(focus)focusItem(focus)
+ else if(params.get('view')==='steps'&&!params.has('from')){
+  scenic=true;Object.assign(v,stepsView());draw()
+ }
  if(params.has('az')||params.has('el')||params.has('zoom')){
   cancelAnimationFrame(anim)
   if(focus)Object.assign(v,{x:focus.x,z:focus.z})
